@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fruit Path</title>
+<meta name="claude:search" content="Fruit Path, a colourful mobile puzzle game. The player drags illustrated fruits onto a board of hexagon tiles so that they form one path in alphabetical order, from apple to jackfruit. Fifty levels in two illustrated worlds, a fruit garden and a sunset island,, stars, hints, undo, music and sound. Similar to Hidato and Numbrix puzzles.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#38b6f2">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Fruit Path">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="img/icon-180.png">
+<link rel="icon" href="img/icon-192.png">
+<link rel="stylesheet" href="css/game.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="g-empty" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bca6ea"/><stop offset="1" stop-color="#d8c9f8"/></linearGradient>
+    <linearGradient id="g-face" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f8f3ff"/><stop offset="1" stop-color="#dccff7"/></linearGradient>
+    <linearGradient id="g-full" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#fff0dc"/></linearGradient>
+    <linearGradient id="g-fixed" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6d2"/><stop offset="1" stop-color="#ffdf94"/></linearGradient>
+    <linearGradient id="g-star" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff27a"/><stop offset=".55" stop-color="#ffcb1f"/><stop offset="1" stop-color="#ff9d0a"/></linearGradient>
+    <symbol id="i-star" viewBox="0 0 48 48"><path d="M24 5.5c1.3 0 2.3.8 2.9 2l4.3 8.9 9.7 1.4c2.9.4 4 3.8 1.9 5.8l-7 6.9 1.6 9.7c.5 2.8-2.4 4.9-4.9 3.6L24 39.2l-8.6 4.6c-2.5 1.3-5.4-.8-4.9-3.6l1.7-9.7-7-6.9c-2.1-2-1-5.4 1.9-5.8l9.7-1.4 4.3-8.9c.6-1.2 1.6-2 2.9-2z" fill="url(#g-star)" stroke="#8a3d00" stroke-width="3" stroke-linejoin="round"/><path d="M20 14.5l-2.6 5.2-6.3 1" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/></symbol>
+    <symbol id="i-nostar" viewBox="0 0 48 48"><path d="M24 5.5c1.3 0 2.3.8 2.9 2l4.3 8.9 9.7 1.4c2.9.4 4 3.8 1.9 5.8l-7 6.9 1.6 9.7c.5 2.8-2.4 4.9-4.9 3.6L24 39.2l-8.6 4.6c-2.5 1.3-5.4-.8-4.9-3.6l1.7-9.7-7-6.9c-2.1-2-1-5.4 1.9-5.8l9.7-1.4 4.3-8.9c.6-1.2 1.6-2 2.9-2z" fill="#5d3a92" stroke="#3b1c69" stroke-width="3" stroke-linejoin="round" opacity=".72"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 48 48"><path d="M15 22v-6a9 9 0 0 1 18 0v6" fill="none" stroke="#fff" stroke-width="5.5"/><rect x="9" y="20" width="30" height="22" rx="7" fill="#fff"/><circle cx="24" cy="29.500" r="3.600" fill="#6d5a96"/><path d="M24 31v5.500" stroke="#6d5a96" stroke-width="3.600" stroke-linecap="round"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 48 48"><path d="M18 9 8 19l10 10M10 19h17a11 11 0 0 1 0 22h-7" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-restart" viewBox="0 0 48 48"><path d="M39 24a15 15 0 1 1-5-11.200M35 5v9h-9" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-bulb" viewBox="0 0 48 48"><path d="M24 5a14 14 0 0 0-8.500 25c1.800 1.400 2.500 2.800 2.500 5h12c0-2.200.7-3.600 2.500-5A14 14 0 0 0 24 5z" fill="currentColor"/><path d="M19 40h10M21.500 45h5" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 48 48"><path d="M24 8v32M8 24h32M12.700 12.700l22.600 22.600M35.300 12.700 12.700 35.300" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="24" cy="24" r="12.500" fill="currentColor"/><circle cx="24" cy="24" r="5.500" fill="var(--hole,#d8c8f7)"/></symbol>
+    <symbol id="i-map" viewBox="0 0 48 48"><path d="M30 9 15 24l15 15" fill="none" stroke="currentColor" stroke-width="7.500" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-close" viewBox="0 0 48 48"><path d="M13 13l22 22M35 13 13 35" stroke="currentColor" stroke-width="7.500" stroke-linecap="round"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 48 48"><path d="M7 18h8L26 9v30l-11-9H7z" fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path class="wave" d="M33 17c4 4 4 10 0 14M38 11c7.500 7.500 7.500 18.500 0 26" fill="none" stroke="currentColor" stroke-width="4.500" stroke-linecap="round"/><path class="cross" d="M33 19l10 10M43 19 33 29" stroke="currentColor" stroke-width="4.500" stroke-linecap="round"/></symbol>
+    <symbol id="i-hand" viewBox="0 0 48 48"><path d="M17 44c-3-5-8-10-10-14-1.500-3 2-5.500 5-3l5 4.500V9.500a3.800 3.800 0 0 1 7.600 0V22l11.500 2.800c3 .8 4.900 3 4.600 6.200L39.500 44z" fill="#fff" stroke="#4a1f7a" stroke-width="3" stroke-linejoin="round"/></symbol>
+  </defs>
+</svg>
+
+<div id="app">
+  <section id="menu" class="screen" aria-label="Main menu">
+    <div class="sky"></div>
+    <div id="menuFruits" aria-hidden="true"></div>
+    <h1 id="logo" aria-label="Fruit Path"></h1>
+    <div class="menuBottom">
+      <button id="who" aria-haspopup="dialog"><img alt=""><span><b dir="auto"></b><small></small></span></button>
+      <button id="play" class="btn big sage">Play</button>
+      <div class="row">
+        <button class="round lav" data-act="settings" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
+        <button class="round lav" id="muteBtn" aria-label="Sound"><svg><use href="#i-sound"/></svg></button>
+      </div>
+    </div>
+  </section>
+
+  <section id="map" class="screen" aria-label="Fruit Garden map" hidden>
+    <div id="mapScroll"><div id="mapWorld"></div></div>
+    <header class="topbar">
+      <button class="round lav" data-act="menu" aria-label="Main menu"><svg><use href="#i-map"/></svg></button>
+      <button class="ribbon" id="worldsBtn" aria-label="Choose a world"><span id="worldName">Fruit Garden</span><small id="worldRange">Levels 1–25</small></button>
+      <div class="starCount"><svg><use href="#i-star"/></svg><b id="starTotal">0</b></div>
+    </header>
+  </section>
+
+  <section id="game" class="screen" aria-label="Puzzle" hidden>
+    <div class="sky"></div>
+    <header class="topbar">
+      <button class="round lav" data-act="map" aria-label="Back to map"><svg><use href="#i-map"/></svg></button>
+      <div class="ribbon"><span id="levelName">Level 1</span></div>
+      <button class="round lav" data-act="settings" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
+    </header>
+    <div id="boardArea"><div id="board"></div><div id="shout" aria-hidden="true"></div></div>
+    <p id="coach" role="status"></p>
+    <div class="tools">
+      <button class="btn lav" id="undo"><svg><use href="#i-undo"/></svg>Undo</button>
+      <button class="btn honey" id="hint"><svg><use href="#i-bulb"/></svg>Hint<b class="badge" id="hintLeft">3</b></button>
+      <button class="btn coral" id="restart"><svg><use href="#i-restart"/></svg>Restart</button>
+    </div>
+    <div id="tray" aria-label="Fruit tray"></div>
+  </section>
+
+  <div id="fxFruit" aria-hidden="true"></div>
+  <canvas id="fx" aria-hidden="true"></canvas>
+
+  <div id="settings" class="overlay" role="dialog" aria-modal="true" aria-label="Settings" hidden>
+    <div class="panel">
+      <h2>Settings</h2>
+      <button class="round coral x" data-act="close" aria-label="Close"><svg><use href="#i-close"/></svg></button>
+      <label class="set" for="volMusic"><span>Music</span><input type="range" id="volMusic" min="0" max="100"></label>
+      <label class="set" for="volSfx"><span>Sound effects</span><input type="range" id="volSfx" min="0" max="100"></label>
+      <label class="set voiceRow" for="volVoice"><span>Announcer volume</span><input type="range" id="volVoice" min="0" max="100"></label>
+      <label class="set toggle voiceRow" for="talk"><span>Announcer</span><input type="checkbox" id="talk"><i></i></label>
+      <label class="set toggle" for="mute"><span>Mute everything</span><input type="checkbox" id="mute"><i></i></label>
+      <label class="set toggle" for="vib"><span>Vibration</span><input type="checkbox" id="vib"><i></i></label>
+      <div class="shareRow"><claude-share></claude-share></div>
+      <button class="link" id="reset">Erase progress</button>
+    </div>
+  </div>
+
+  <div id="done" class="overlay" role="dialog" aria-modal="true" aria-label="Level complete" hidden>
+    <div class="panel win">
+      <div class="winStars" id="winStars"></div>
+      <h2 id="winTitle">Sweet!</h2>
+      <p id="winText"></p>
+      <div id="winRow" aria-hidden="true"></div>
+      <button class="btn big sage" id="continue">Continue</button>
+      <button class="btn lav" id="replay"><svg><use href="#i-restart"/></svg>Replay</button>
+    </div>
+  </div>
+
+  <div id="players" class="overlay" role="dialog" aria-modal="true" aria-label="Players" hidden>
+    <div class="panel">
+      <h2 id="playersTitle">New player</h2>
+      <button class="round coral x" data-act="closePlayers" aria-label="Close"><svg><use href="#i-close"/></svg></button>
+      <div id="playerMe"><div class="wcard here"><img alt=""><div><b dir="auto"></b><span></span></div></div><button class="btn lav wide" id="logOut">Log out</button><button class="link" id="dropMe">Delete this player</button></div>
+      <div id="codeCard"><p>This code is the only way back in if you forget your password. Take a screenshot or write it down.</p><output id="codeText"></output><button class="btn honey wide" id="copyCode">Copy code</button><button class="btn sage wide" id="codeDone">I saved it</button></div>
+      <form id="playerForm">
+        <div id="nameRow"><label for="playerName">Name</label>
+        <input id="playerName" name="username" type="text" maxlength="14" dir="auto" autocomplete="username" autocapitalize="none" spellcheck="false" enterkeyhint="next"></div>
+        <div id="codeRow"><label for="playerCode">Recovery code</label>
+        <input id="playerCode" type="text" maxlength="24" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX"></div>
+        <label for="playerPass" id="passLabel">Password</label>
+        <div class="pass"><input id="playerPass" name="password" type="password" maxlength="64" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go"><button type="button" id="showPass" aria-pressed="false">Show</button></div>
+        <p id="nameNote" role="alert"></p>
+        <fieldset id="fruitRow"><legend>Pick your fruit</legend><div id="fruitPick"></div></fieldset>
+        <button class="btn sage wide" type="submit" id="goPlayer">Create player</button>
+        <button class="link" type="button" id="lostPass">Forgot password?</button>
+        <button class="link" type="button" id="otherWay">I already have a player</button>
+      </form>
+      <p id="keptWhere"></p>
+    </div>
+  </div>
+
+  <div id="worlds" class="overlay" role="dialog" aria-modal="true" aria-label="Worlds" hidden>
+    <div class="panel">
+      <h2>Worlds</h2>
+      <button class="round coral x" data-act="closeWorlds" aria-label="Close"><svg><use href="#i-close"/></svg></button>
+      <div class="worldList" id="worldList"></div>
+    </div>
+  </div>
+
+  <div id="worldDone" class="overlay world" role="dialog" aria-modal="true" aria-label="World complete" hidden>
+    <div class="rays"></div>
+    <div id="orbit" aria-hidden="true"></div>
+    <div class="worldText">
+      <h2 id="worldTitle"></h2>
+      <p id="worldStars"></p>
+      <button class="btn big sage" id="worldBtn"></button>
+    </div>
+  </div>
+</div>
+<label class="haptic" aria-hidden="true"><input type="checkbox" id="haptic" tabindex="-1"></label>
+<script src="vendor/gsap.min.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/levels.js"></script>
+<script src="js/worlds.js"></script>
+<script src="js/voice.js"></script>
+<script src="js/online.js"></script>
+<script src="js/players.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>

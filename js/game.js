@@ -1,0 +1,618 @@
+/* FRUIT PATH – screens, input and animation. Rules live in engine.js. */
+{
+const $ = id => document.getElementById(id), E = Engine, app = $('app');
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const icon = n => `<svg viewBox="0 0 48 48"><use href="#i-${n}"/></svg>`;
+const art = f => `img/${FRUITS[f].id}.webp`;                       // any fruit of the alphabet
+const src = art, nameOf = f => FRUITS[f].name;
+const wait = s => new Promise(r => setTimeout(r, s * 1000));
+FRUITS.slice(0, 10).forEach((_, f) => { new Image().src = art(f); });
+
+/* ---------- saved progress ---------- */
+const KEY = 'fruitpath.v1';
+const START_HINTS = 3;                  // given once per player; nothing in the game adds more yet
+const fresh = () => ({ stars: {}, unlocked: 1, hints: START_HINTS, music: 0.5, sfx: 0.8, voice: 0.9, talk: true, mute: false, vib: true, tune: 2 });
+let save = fresh();
+try { const had = JSON.parse(localStorage.getItem(KEY) || 'null');
+  if (had) { save = Object.assign(fresh(), had); if (!had.tune && save.music < 0.35) save.music = 0.5; }   // first visit since the soundtrack was replaced: make it audible once
+} catch (e) { /* play without saving */ }
+if (Players.cur()) save = Object.assign(fresh(), Players.cur().save);        // a player's own progress; KEY holds only what was played without one
+if (save.tour) Object.assign(save, save.tour); delete save.tour; delete save.toured;   // left over from a removed preview mode
+const store = () => { if (Players.cur()) return Players.keep(save); try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* storage blocked */ } };
+const worldOf = l => Math.floor((l - 1) / PER_WORLD);                    // level number -> world index
+const firstOf = w => w * PER_WORLD + 1, lastOf = w => (w + 1) * PER_WORLD;
+const worldOpen = w => save.unlocked >= firstOf(w);                      // opens only when the last level before it is done
+const worldBuilt = w => w < WORLDS.length && !!WORLDS[w].road;
+const starsIn = w => { let t = 0; for (let l = firstOf(w); l <= lastOf(w); l++) t += save.stars[l] || 0; return t; };
+let world = Math.min(worldOf(save.unlocked), WORLDS.filter(w => w.road).length - 1);   // the world on the map now
+const setMood = w => { Sound.track(WORLDS[w].music); $('game').querySelector('.sky').style.backgroundImage = `url(${WORLDS[w].scene})`; };
+const applySound = () => { Sound.set({ music: save.music, sfx: save.sfx, voice: save.voice, talk: save.talk, mute: save.mute }); $('muteBtn').classList.toggle('muted', save.mute); $('muteBtn').setAttribute('aria-label', save.mute ? 'Sound is off' : 'Sound is on'); };
+
+/* ---------- vibration: the standard call, or the switch-control tick on iPhones that offer it ---------- */
+$('haptic').setAttribute('switch', '');
+function buzz(ms) {
+  if (!save.vib) return;
+  if (navigator.vibrate) { try { navigator.vibrate(ms); } catch (e) { /* not allowed yet */ } }
+  else $('haptic').parentNode.click();
+}
+
+/* ---------- screens ---------- */
+let screen = 'menu';
+function show(to, after) {
+  const a = $(screen), b = $(to); if (to === screen) { after && after(); return; }
+  screen = to; b.hidden = false; gsap.killTweensOf([a, b]);
+  if (to === 'map') buildMap();
+  const fwd = ['menu', 'map', 'game'].indexOf(to) > ['menu', 'map', 'game'].indexOf(a.id);
+  gsap.set(b, { zIndex: 2 }); gsap.set(a, { zIndex: 1 });
+  gsap.fromTo(b, { autoAlpha: 0, scale: fwd ? 0.92 : 1.08 }, { autoAlpha: 1, scale: 1, duration: 0.38, ease: 'power2.out', clearProps: 'transform,opacity,visibility', onComplete() { if (screen === to) { a.hidden = true; after && after(); } } });
+  gsap.to(a, { scale: fwd ? 1.1 : 0.94, duration: 0.38, ease: 'power2.out', clearProps: 'transform' });
+}
+function openOverlay(id) {
+  const o = $(id); o.hidden = false;
+  gsap.fromTo(o, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.2, clearProps: 'opacity,visibility' });
+  const p = o.querySelector('.panel'); if (p) gsap.fromTo(p, { scale: 0.6, y: 50 }, { scale: 1, y: 0, duration: 0.5, ease: 'back.out(1.7)', clearProps: 'transform' });
+}
+const closeOverlay = id => gsap.to($(id), { autoAlpha: 0, duration: 0.18, clearProps: 'opacity,visibility', onComplete() { $(id).hidden = true; } });
+
+/* ---------- logo ---------- */
+function drawLogo() {
+  const c = document.createElement('canvas').getContext('2d'); c.font = '120px Titan';
+  const line = (word, size, y, cols, tilt) => {
+    const k = size / 120, adv = [...word].map(l => c.measureText(l).width * k * 0.985), W = adv.reduce((a, b) => a + b, 0); let x = 215 - W / 2, out = ['', '', ''];
+    [...word].forEach((l, i) => {
+      const cx = x + adv[i] / 2, off = (cx - 215) / 215, t = `transform="rotate(${tilt[i]} ${cx} ${y - size * 0.35}) translate(0 ${(off * off * 22).toFixed(1)})"`, base = `x="${cx}" y="${y}" font-size="${size}" text-anchor="middle" font-family="Titan"`;
+      const id = 'c' + word + i;
+      out[0] += `<text ${base} ${t} stroke="#5b3f8f" stroke-width="30" stroke-linejoin="round" fill="#5b3f8f">${l}</text><text ${base} ${t} dy="9" stroke="#432c70" stroke-width="28" stroke-linejoin="round" fill="#432c70">${l}</text>`;
+      out[1] += `<text ${base} ${t} stroke="#fff" stroke-width="9" stroke-linejoin="round" fill="#fff">${l}</text>`;
+      out[2] += `<g ${t}><clipPath id="${id}"><text ${base}>${l}</text></clipPath><text ${base} fill="url(#${cols})">${l}</text><g clip-path="url(#${id})"><ellipse cx="${cx}" cy="${y - size * 0.66}" rx="${adv[i] * 0.62}" ry="${size * 0.25}" fill="#fff" opacity=".42"/><rect x="${cx - adv[i]}" y="${y - size * 0.1}" width="${adv[i] * 2}" height="${size * 0.12}" fill="#3a0a4a" opacity=".14"/></g></g>`;
+      x += adv[i];
+    });
+    return out;
+  };
+  const a = line('FRUIT', 124, 122, 'lg1', [-7, 3, -3, 4, 7]), b = line('PATH', 132, 240, 'lg2', [-5, 4, -4, 6]);
+  const hex = (x, y, r, f) => `<path d="${roundHex(x, y, r, 0.24)}" fill="${f}" stroke="#5b3f8f" stroke-width="7"/><path d="${roundHex(x, y - 2, r * 0.62, 0.24)}" fill="#fff" opacity=".35"/>`;
+  $('logo').innerHTML = `<svg viewBox="0 -14 430 314" aria-hidden="true"><defs><linearGradient id="lg1" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffa13d"/><stop offset=".5" stop-color="#ff4a4a"/><stop offset="1" stop-color="#e01458"/></linearGradient><linearGradient id="lg2" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff04a"/><stop offset=".5" stop-color="#ffc414"/><stop offset="1" stop-color="#6fce1c"/></linearGradient></defs>
+  ${a[0]}${b[0]}${hex(166, 281, 13, '#ff5a8f')}${hex(203, 289, 13, '#ffc62b')}${hex(240, 286, 13, '#6bd136')}${hex(276, 276, 13, '#38b4f7')}${a[1]}${b[1]}${a[2]}${b[2]}</svg>`;
+  gsap.from('#logo', { scale: 0.3, autoAlpha: 0, duration: 0.8, ease: 'elastic.out(1,.6)' });
+  if (!calm) gsap.to('#logo svg', { y: -7, rotation: 0.8, duration: 1.9, ease: 'sine.inOut', yoyo: true, repeat: -1 });
+}
+function roundHex(cx, cy, r, k) {
+  const p = [...Array(6)].map((_, i) => { const a = Math.PI / 180 * (60 * i - 90); return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; });
+  let d = ''; const m = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t].map(v => v.toFixed(2)).join(' ');
+  p.forEach((q, i) => { const a = p[(i + 5) % 6], b = p[(i + 1) % 6]; d += (i ? 'L' : 'M') + m(q, a, k) + 'Q' + q.map(v => v.toFixed(2)).join(' ') + ' ' + m(q, b, k); });
+  return d + 'Z';
+}
+
+/* ---------- menu ---------- */
+[[0, 5, 48, 25, -14], [3, 73, 45, 27, 10], [1, 71, 60, 26, 12], [6, 1, 62, 24, -8], [2, 40, 47, 20, 6], [9, 80, 1, 22, 14], [5, -4, 2, 23, -12]].forEach(([f, x, y, w, r], i) => {
+  const m = new Image(); m.src = art(f); m.alt = ''; m.style.cssText = `left:${x}%;top:${y}%;width:${w}%;max-width:150px`; $('menuFruits').append(m);
+  gsap.from(m, { scale: 0, duration: 0.7, delay: 0.25 + i * 0.07, ease: 'back.out(2)' });
+  gsap.set(m, { rotation: r }); if (!calm) gsap.to(m, { y: -16, rotation: -r * 0.6, duration: 1.7 + i * 0.23, ease: 'sine.inOut', yoyo: true, repeat: -1 });
+});
+$('play').onclick = () => { Sound.click(); show('map'); };
+$('muteBtn').onclick = () => { save.mute = !save.mute; store(); applySound(); Sound.click(); };
+
+/* ---------- world map ---------- */
+const SVGNS = 'http://www.w3.org/2000/svg';
+const FAMILY = ['sage', 'honey', 'coral', 'rose', 'lav'];                // node colours change every five levels
+let pendingHop = 0;
+/* Smooth road through the world's points, with 25 evenly spaced level spots on it. */
+function roadOf(w) {
+  const W = WORLDS[w]; if (W.path) return W;
+  const P = W.road, p = document.createElementNS(SVGNS, 'path'); let d = `M${P[0]}`;
+  for (let i = 0; i < P.length - 1; i++) {
+    const a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], e = P[Math.min(P.length - 1, i + 2)];
+    d += `C${b[0] + (c[0] - a[0]) / 6} ${b[1] + (c[1] - a[1]) / 6} ${c[0] - (e[0] - b[0]) / 6} ${c[1] - (e[1] - b[1]) / 6} ${c[0]} ${c[1]}`;
+  }
+  p.setAttribute('d', d); W.path = p; W.len = p.getTotalLength();
+  W.pts = []; for (let k = 0; k <= 400; k++) { const q = p.getPointAtLength(W.len * k / 400); W.pts.push([q.x, q.y]); }
+  const near = y => { let best = 0, bd = 1e9; W.pts.forEach((q, k) => { const g = Math.abs(q[1] - y); if (g < bd) { bd = g; best = k; } }); return W.len * best / 400; };
+  const s0 = near(W.from), s1 = near(W.to);
+  W.at = [...Array(PER_WORLD)].map((_, i) => s0 + (s1 - s0) * i / (PER_WORLD - 1));
+  W.spots = W.at.map(l => { const q = p.getPointAtLength(l); return [q.x, q.y]; });
+  return W;
+}
+function buildMap() {
+  const w = world, W = roadOf(w), el = $('mapWorld'), sc = $('mapScroll'), vw = app.clientWidth, k = vw / 960;
+  const done = save.unlocked > lastOf(w), cur = Math.min(save.unlocked, lastOf(w)), ci = cur - firstOf(w), pc = (x, y) => `left:${x / 9.6}%;top:${y / W.h * 100}%`;
+  setMood(w); $('worldName').textContent = W.name; $('worldRange').textContent = `Levels ${firstOf(w)}–${lastOf(w)}`; $('starTotal').textContent = starsIn(w);
+  el.style.cssText = `aspect-ratio:960/${W.h};--nw:${W.node}%`;
+  const upto = W.pts.filter((_, i) => W.len * i / 400 <= W.at[ci]).map(p => p.map(v => v.toFixed(1)).join(' ')).join('L');
+  let h = W.art.map((a, i) => `<img class="art" src="${a}" alt="" style="top:${i * 100 / W.art.length}%;--sh:${100 / W.art.length}%">`).join('') + `<svg class="trail" viewBox="0 0 960 ${W.h}"><path d="M${upto}" fill="none" stroke="#f6a9bd" stroke-opacity=".6" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/><path id="trailLine" d="M${upto}" fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round" stroke-dasharray="1 38"/></svg>`;
+  h += W.falls.map(([x, y, a, b]) => `<div class="fall" style="${pc(x, y)};width:${a / 9.6}%;height:${b / W.h * 100}%"></div>`).join('') + `<div class="portal" style="${pc(W.portal[0], W.portal[1])};width:${W.portal[2] / 9.6}%"></div>`;
+  h += W.glints.map(([x, y], i) => `<i class="glint" style="${pc(x, y)};animation-delay:${-i * 0.37}s"></i>`).join('');
+  h += W.deco.map(([f, x, y], i) => `<div class="deco" style="${pc(x, y)}"><img src="${art(f)}" alt="" style="animation-delay:${-i * 0.45}s"></div>`).join('');
+  W.spots.forEach(([x, y], i) => {
+    const l = firstOf(w) + i, open = l <= save.unlocked, st = save.stars[l] || 0;
+    h += `<button class="node ${open ? FAMILY[Math.floor(i / 5)] : 'locked'}${l === cur && !done ? ' now' : ''}" data-level="${l}" style="${pc(x, y)}" aria-label="Level ${l}${open ? `, ${st} of 3 stars` : ', locked'}"><div class="disc">${open ? `<span>${l}</span>` : icon('lock')}</div>${open && st ? `<div class="st">${[0, 1, 2].map(j => icon(j < st ? 'star' : 'nostar')).join('')}</div>` : ''}</button>`;
+  });
+  const nx = WORLDS[w + 1], ready = done && worldBuilt(w + 1);
+  h += `<div class="gate" style="${pc(...W.exit)}">${ready ? `<button class="btn sage" data-world="${w + 1}">${nx.name}</button>` : `<div class="sign">${nx ? nx.name : 'Next world'}<small>${done ? 'Growing soon' : `Finish level ${lastOf(w)}`}</small></div>`}</div>`;
+  h += `<div class="gate" style="${pc(...W.entry)}">${w ? `<button class="btn lav" data-world="${w - 1}">${WORLDS[w - 1].name}</button>` : `<div class="sign">${W.name}<small>Levels ${firstOf(w)}–${lastOf(w)}</small></div>`}</div>`;
+  const wing = c => `<div class="fly"><svg viewBox="0 0 40 32"><g class="w"><path d="M20 16C10-2 0 2 2 11s12 9 18 5zM20 16c-10 0-15 6-12 11s10 1 12-11zM20 16C30-2 40 2 38 11s-12 9-18 5zM20 16c10 0 15 6 12 11s-10 1-12-11z" fill="${c}" stroke="#6b5590" stroke-width="2"/></g><path d="M20 8v17" stroke="#6b5590" stroke-width="3.500" stroke-linecap="round"/></svg></div>`;
+  h += ['#ffe9a0', '#ffc2dc', '#c4ecff', '#ffd3a3'].map(wing).join('') + `<div id="marker"><img src="${art(LEVELS[cur - 1].cells.length - 1)}" alt=""></div>`;
+  el.innerHTML = h;
+  if (!calm) el.querySelectorAll('.fly').forEach((b, i) => {
+    const ww = vw, y0 = W.h * k * [0.88, 0.63, 0.4, 0.17][i]; gsap.set(b, { x: ww * 0.2, y: y0 });
+    const roam = () => gsap.to(b, { x: gsap.utils.random(0.05, 0.9) * ww, y: y0 + gsap.utils.random(-0.32, 0.32) * vw, rotation: gsap.utils.random(-25, 25), duration: gsap.utils.random(2.5, 4.5), ease: 'sine.inOut', onComplete: () => b.isConnected && roam() }); roam();
+  });
+  if (!calm) gsap.to($('trailLine'), { strokeDashoffset: -39, duration: 1.6, ease: 'none', repeat: -1 });
+  const m = $('marker'), lift = W.node * 9.6 * 0.38, put = p => { m.style.left = p.x / 9.6 + '%'; m.style.top = (p.y - lift) / W.h * 100 + '%'; }, look = y => { sc.scrollTop = Math.max(0, y * k - sc.clientHeight * 0.55); }, on = l => W.path.getPointAtLength(l);
+  put(on(W.at[ci])); look(done && ready ? W.exit[1] + 200 : on(W.at[ci]).y);
+  if (pendingHop && ci > 0 && !done) {            // walk the marker from the finished level to the new one
+    const a = W.at[ci - 1], b = W.at[ci], o = { l: a }; hopFollow = true; put(on(a)); look(on(a).y);
+    gsap.to(o, { l: b, duration: 1.1, delay: 0.45, ease: 'power1.inOut', onUpdate() { if (!m.isConnected) return; const q = on(o.l); put(q); if (hopFollow) look(q.y); }, onComplete() { const nn = el.querySelector('.node.now'); if (!nn || screen !== 'map') return; Sound.pop(3); gsap.fromTo(nn, { scale: 0.7 }, { scale: 1, duration: 0.7, ease: 'elastic.out(1.2,.4)', clearProps: 'scale' }); const r = local(nn); FX.sparkle(r.x, r.y, 16); } });
+  }
+  pendingHop = 0;
+}
+let hopFollow = true;                                                    // the map follows the marker until the player touches it
+['touchstart', 'wheel', 'pointerdown'].forEach(e => $('mapScroll').addEventListener(e, () => { hopFollow = false; }, { passive: true }));
+const nudge = el => { Sound.error(); gsap.fromTo(el, { x: -6 }, { x: 0, duration: 0.5, ease: 'elastic.out(2,.25)', clearProps: 'transform' }); };
+$('mapWorld').addEventListener('click', e => {
+  const g = e.target.closest('[data-world]'); if (g) { Sound.click(); travel(+g.dataset.world); return; }
+  const nn = e.target.closest('.node'); if (!nn) return; const l = +nn.dataset.level;
+  if (l > save.unlocked) return nudge(nn.firstChild);
+  Sound.click(); startLevel(l);
+});
+/* Moves the map to another world, through a circle that opens from the middle. A locked world is refused. */
+function travel(w) {
+  if (!worldOpen(w) || !worldBuilt(w)) return false;
+  const go = () => { world = w; buildMap(); };
+  if (screen !== 'map') { world = w; show('map'); return true; }
+  const s = $('map'); gsap.to(s, { clipPath: 'circle(0% at 50% 45%)', duration: 0.45, ease: 'power2.in', startAt: { clipPath: 'circle(110% at 50% 45%)' }, onComplete() { go(); Sound.sparkle(); gsap.to(s, { clipPath: 'circle(110% at 50% 45%)', duration: 0.65, ease: 'power2.out', clearProps: 'clipPath' }); } });
+  return true;
+}
+function listWorlds() {
+  $('worldList').innerHTML = WORLDS.map((W, w) => {
+    const open = worldOpen(w) && worldBuilt(w), soon = worldOpen(w) && !worldBuilt(w);
+    return `<button class="wcard ${open ? (w === world ? 'here' : '') : 'shut'}" data-w="${w}" aria-label="${W.name}, levels ${firstOf(w)} to ${lastOf(w)}${open ? '' : ', locked'}"><div class="art" style="background-image:url(${W.thumb});background-position:${W.focus}">${open ? '' : icon('lock')}</div><div><b>${W.name}</b><span>Levels ${firstOf(w)}–${lastOf(w)}</span><span>${open ? `${icon('star')} ${starsIn(w)} of ${PER_WORLD * 3}` : soon ? 'Growing soon' : `Opens after level ${lastOf(w - 1)}`}</span></div></button>`;
+  }).join('');
+}
+$('worldsBtn').onclick = () => { Sound.click(); listWorlds(); openOverlay('worlds'); };
+$('worldList').addEventListener('click', e => {
+  const c = e.target.closest('.wcard'); if (!c) return; const w = +c.dataset.w;
+  if (!worldOpen(w) || !worldBuilt(w)) return nudge(c);
+  Sound.click(); closeOverlay('worlds'); if (w !== world) travel(w);
+});
+if (!calm) { const p = document.createElement('div'); p.className = 'petals'; p.innerHTML = [...Array(9)].map((_, i) => `<i class="petal" style="left:${i * 11 - 6}%;animation-duration:${8 + i * 1.3 % 5}s;animation-delay:${-i * 2.1}s"></i>`).join(''); $('map').insertBefore(p, $('map').querySelector('header')); }
+
+/* centre of an element, in #app coordinates */
+function local(el) { const a = app.getBoundingClientRect(), r = el.getBoundingClientRect(); return { x: r.left - a.left + r.width / 2, y: r.top - a.top + r.height / 2, w: r.width }; }
+
+/* ---------- puzzle ---------- */
+let L = 0, lv, adj, n, pos, history, count, combo, streak, owed, seconds, busy = false, pieces, tiles, slots, W1, selected = -1, hinted = null, handTween, coachTimer;
+const COACH = {
+  2: 'New fruit: Fig! Every fruit touches the one before it and the one after it.',
+  3: 'New fruit: Grapes! A tile can look right and still block the path. Drag a fruit back to the tray to take it off.',
+  4: 'Fewer clues now. Count the empty tiles before you choose a way round.',
+  5: 'New fruit: Honeydew! The path has to go all the way round the hole.',
+  6: 'Only two clues. You can build the path in both directions.',
+  7: 'New fruit: Indian Fig, the fruit of the prickly pear cactus.',
+  8: 'Look for corner tiles. The path needs a way in and a way out.',
+  9: 'Two clues, nine fruits. Think a few tiles ahead.',
+  10: 'New fruit: Jackfruit! All ten, from Apple to Jackfruit.',
+  11: 'A smaller board to catch your breath.',
+  15: 'A tile with only two free neighbours is a tunnel. The path must run through it.',
+  20: 'Five levels to the edge of the garden.',
+  25: 'The last level of Fruit Garden. Finish it to open the next world!',
+  26: 'New fruit: Kiwi! It joins all ten garden fruits, after Jackfruit.',
+  28: 'New fruit: Lemon!',
+  29: 'Mind the hole. The path has to go round it.',
+  31: 'New fruit: Mango!',
+  33: 'New fruit: Nectarine!',
+  36: 'New fruit: Orange!',
+  39: 'New fruit: Pineapple!',
+  42: 'New fruit: Quince!',
+  44: 'New fruit: Raspberry!',
+  47: 'New fruit: Strawberry!',
+  49: 'New fruit: Tangerine! All twenty fruits, from Apple to Tangerine.',
+  50: 'The last level of Sunset Island. Take your time.',
+};
+function coach(text, hold) {
+  clearTimeout(coachTimer); const c = $('coach'); if (!text) { c.classList.add('off'); return; }
+  c.textContent = text; c.classList.remove('off'); gsap.fromTo(c, { scale: 0.9 }, { scale: 1, duration: 0.35, ease: 'back.out(3)' });
+  if (hold) coachTimer = setTimeout(() => c.classList.add('off'), hold * 1000);
+}
+function startLevel(l) {
+  const def = LEVELS[l - 1], check = E.validate(def);
+  if (!check.ok) { console.error('Level ' + l, check.errors); return; }     // an unsolvable board is never shown
+  L = l; lv = def; n = def.cells.length; world = worldOf(l); setMood(world); adj = E.neighbours(def.cells); $('levelName').textContent = 'Level ' + l;
+  Sound.hush(); unshout(); count = { hints: 0, undos: 0, restarts: 0 }; seconds = 0; $('game').hidden = false;
+  resetBoard(); show('game', () => { layout(); enter(); });
+  layout();
+}
+function resetBoard() {
+  pos = new Array(n).fill(-1); lv.fixed.forEach(f => { pos[f] = lv.solution[f]; });
+  history = []; combo = streak = 0; owed = null; selected = -1; hinted = null; busy = false; stopHand();
+  const B = $('board'); B.innerHTML = ''; tiles = []; pieces = [];
+  const order = lv.cells.map((c, i) => i).sort((a, b) => lv.cells[a][1] - lv.cells[b][1]);
+  order.forEach(i => {
+    const t = document.createElement('button'); t.className = 'tile'; t.dataset.cell = i;
+    t.innerHTML = `<svg class="hex" viewBox="0 0 100 126"><path class="side" d="${roundHex(50, 67, 55, 0.2)}"/><path class="face" d="${roundHex(50, 57, 55, 0.2)}"/><path class="well" d="${roundHex(50, 57, 43, 0.22)}"/><path class="lip" d="${roundHex(50, 57, 43, 0.22)}"/><path class="shine" d="M12 40 Q12 35 16 32.500 L34 22"/></svg>`;
+    B.append(t); tiles[i] = t;
+  });
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); p.setAttribute('class', 'path'); B.append(p);
+  for (let f = 0; f < n; f++) if (pos[f] >= 0) addPiece(f);
+  $('tray').className = n > 12 ? 'seven' : n > 10 ? 'six' : '';
+  $('tray').innerHTML = pos.map((c, f) => `<div class="slot" role="button" tabindex="0" data-fruit="${f}" aria-label="${nameOf(f)}"><span class="pic"><img class="sil" src="${src(f)}" alt=""><img class="full" src="${src(f)}" alt=""></span><span class="nm">${nameOf(f)}</span></div>`).join('');
+  slots = [...$('tray').children]; refresh();
+}
+const centre = c => { const [q, r] = lv.cells[c]; return [q + r / 2, r * 0.866]; };
+let origin = [0, 0];
+function layout() {
+  if (!lv || $('game').hidden) return;
+  const P = lv.cells.map((_, i) => centre(i)), xs = P.map(p => p[0]), ys = P.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const A = $('boardArea'), w = x1 - x0 + 1.06, h = y1 - y0 + 1.3;
+  W1 = Math.floor(Math.min((A.clientWidth - 16) / w, (A.clientHeight - 10) / h, 118)); origin = [(x0 + x1) / 2, (y0 + y1) / 2 + 0.05];
+  tiles.forEach((t, i) => { t.style.cssText = `width:${W1}px;height:${W1 * 1.26}px;left:${(P[i][0] - origin[0] - 0.5) * W1}px;top:${(P[i][1] - origin[1] - 0.57) * W1}px`; });
+  const s = $('board').querySelector('.path'); s.setAttribute('viewBox', '0 0 1 1'); s.style.cssText = `width:${W1}px;height:${W1}px;left:0;top:0`;
+  pieces.forEach((p, f) => p && setPiece(f)); drawPath();
+}
+function setPiece(f) { const [x, y] = centre(pos[f]), w = W1 * 0.7, p = pieces[f]; p.style.width = w + 'px'; p.style.left = (x - origin[0]) * W1 - w / 2 + 'px'; p.style.top = (y - origin[1] - 0.025) * W1 - w / 2 + 'px'; }
+function addPiece(f) {
+  const p = document.createElement('div'); p.className = 'piece' + (lv.fixed.includes(f) ? ' fixed' : ''); p.dataset.fruit = f; p.innerHTML = `<img src="${src(f)}" alt="">`;
+  $('board').append(p); pieces[f] = p; if (W1) setPiece(f); return p;
+}
+function drawPath() {
+  let d = ''; for (let f = 1; f < n; f++) if (pos[f] >= 0 && pos[f - 1] >= 0) { const a = centre(pos[f - 1]), b = centre(pos[f]); d += `M${a[0] - origin[0]} ${a[1] - origin[1] - 0.01}L${b[0] - origin[0]} ${b[1] - origin[1] - 0.01}`; }
+  $('board').querySelector('.path').innerHTML = d ? `<path class="casing" d="${d}"/><path class="core" d="${d}"/><path class="flow" d="${d}"/>` : '';
+}
+function refresh() {
+  tiles.forEach((t, c) => { const f = pos.indexOf(c); t.className = 'tile' + (f >= 0 ? ' full' : selected >= 0 ? ' pick' : '') + (lv.fixed.includes(f) ? ' fixed' : ''); t.setAttribute('aria-label', f >= 0 ? nameOf(f) + (lv.fixed.includes(f) ? ', clue' : '') : 'Empty tile'); const g = t.querySelector('.ghost'); if (g) g.remove(); });
+  pieces.forEach(p => p && p.classList.remove('wrong'));
+  slots.forEach((s, f) => { s.classList.toggle('used', pos[f] >= 0); s.classList.toggle('sel', f === selected); s.classList.remove('hinted'); });
+  $('undo').disabled = !history.length; showHints(); drawPath();
+}
+function enter() {
+  const all = [...tiles, ...pieces.filter(Boolean)];
+  gsap.from(tiles, { scale: 0, duration: 0.45, stagger: 0.03, ease: 'back.out(1.8)', clearProps: 'transform' });
+  gsap.from(pieces.filter(Boolean), { scale: 0, y: -40, duration: 0.5, delay: 0.3, stagger: 0.07, ease: 'back.out(2)', clearProps: 'transform' });
+  gsap.from(slots, { y: 60, autoAlpha: 0, duration: 0.4, stagger: 0.03, ease: 'back.out(1.6)', clearProps: 'all' });
+  if (L === 1) setTimeout(lesson, 900); else coach(COACH[L], 9);
+}
+/* Level 1 shows each move with a hand */
+function lesson() {
+  if (L !== 1 || screen !== 'game' || busy || !pos.includes(-1)) return;
+  const f = pos.indexOf(-1); stopHand();
+  coach(f === 1 ? 'Fruits follow the alphabet: Apple, Banana, Cherry. Drag the Banana between its neighbours.' : `Now the ${nameOf(f)}: it comes after ${nameOf(f - 1)}${f + 1 < n ? ' and before ' + nameOf(f + 1) : ''}.`);
+  const a = local(slots[f].querySelector('.pic')), b = local(tiles[lv.solution[f]]), h = document.createElement('div'); h.className = 'hand'; h.innerHTML = icon('hand'); $('fxFruit').append(h);
+  handTween = gsap.timeline({ repeat: -1, repeatDelay: 0.5 }).fromTo(h, { x: a.x - 18, y: a.y + 4, autoAlpha: 0, scale: 1.25 }, { autoAlpha: 1, scale: 1, duration: 0.35 }).to(h, { x: b.x - 18, y: b.y - 2, duration: 1.1, ease: 'power2.inOut' }).to(h, { autoAlpha: 0, scale: 1.2, duration: 0.3 }, '+=.15');
+}
+function stopHand() { if (handTween) handTween.kill(); handTween = null; document.querySelectorAll('.hand').forEach(h => h.remove()); }
+
+const snapshot = () => history.push(pos.slice());
+/* Tries to put fruit f on cell c. `from` = where the dragged picture is now (app coordinates). */
+function tryPlace(f, c, from) {
+  const was = pos[f]; let base = pos.slice(), lost = [];
+  if (was >= 0) {                                 // moving a fruit that is already on the board
+    base[f] = -1;
+    if (!E.canPlace(adj, base, f, c)) { const r = E.removeFruit(pos, lv.fixed, f); base = r.pos; lost = r.removed.filter(x => x !== f); }
+  }
+  if (!E.canPlace(adj, base, f, c)) { illegal(f, c, base); return false; }
+  snapshot(); lost.forEach(x => sendHome(x)); base[f] = c; pos = base; selected = -1; hinted = null; stopHand();
+  if (pieces[f]) pieces[f].remove(); addPiece(f); refresh(); land(f, from);
+  return true;
+}
+function land(f, from) {
+  const p = pieces[f], to = local(p), img = p.firstChild, k = combo++;
+  gsap.timeline()
+    .fromTo(p, { x: from ? from.x - to.x : 0, y: from ? from.y - to.y : -70, scale: 1.3 }, { x: 0, y: 0, scale: 1, duration: 0.15, ease: 'power2.in', clearProps: 'transform' })
+    .add(() => {
+      Sound.pop(k); buzz(12); FX.juice(to.x, to.y, FRUITS[f].juice);
+      gsap.fromTo(tiles[pos[f]] || p, { y: 7 }, { y: 0, duration: 0.6, ease: 'elastic.out(1.4,.35)', clearProps: 'transform' });
+    })
+    .fromTo(img, { scaleX: 1.28, scaleY: 0.7, transformOrigin: '50% 90%' }, { scaleX: 1, scaleY: 1, duration: 0.65, ease: 'elastic.out(1.2,.35)', clearProps: 'transform' });
+  cheer(f);
+  if (!pos.includes(-1)) win();
+  else if (!E.legalMoves(adj, pos).length) coach('No fruit fits next to the path now. Drag one back to the tray, or tap Undo.');
+  else if (L === 1) setTimeout(lesson, 700); else coach('');
+}
+/* The spoken word also pops up, tilted, in the emptier top corner of the board. It never takes a touch, and is gone in under three seconds. */
+let shoutSide = -1, shoutTimer, lastDrop = 0;
+function praise(group) {
+  if (!Sound.say(group, { delay: 0.3 })) return false;
+  const { i } = Sound.said[Sound.said.length - 1], el = $('shout'), last = tiles[pos[lastDrop]];
+  clearTimeout(shoutTimer); gsap.killTweensOf(el); el.style.visibility = 'hidden';
+  el.innerHTML = VOICE.text[i].split(' ').length > 2 ? VOICE.text[i].replace(/ (?=\S+$)/, '<br>') : VOICE.text[i].replace(' ', '<br>'); el.style.color = VOICE.colors[i];
+  const cover = side => { el.className = side > 0 ? 'right' : 'left'; const r = el.getBoundingClientRect(); let sum = 0;
+    tiles.forEach(t => { const q = t.getBoundingClientRect(), hit = Math.max(0, Math.min(r.right, q.right) - Math.max(r.left, q.left)) * Math.max(0, Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top)); sum += hit * (t === last ? 4 : 1); }); return sum; };
+  const other = cover(-shoutSide), same = cover(shoutSide); shoutSide = same < other * 0.8 ? shoutSide : -shoutSide;      // swap sides unless one is clearly emptier
+  el.className = shoutSide > 0 ? 'right' : 'left';
+  shoutTimer = setTimeout(() => { el.style.visibility = '';
+    gsap.fromTo(el, { scale: 0.2, autoAlpha: 0, rotation: shoutSide * 22, y: 14 }, { scale: 1, autoAlpha: 1, rotation: shoutSide * 11, y: 0, duration: 0.42, ease: 'back.out(2.4)' });
+    gsap.to(el, { autoAlpha: 0, y: -16, scale: 0.9, duration: 0.3, ease: 'power1.in', delay: VOICE.lines[i][1] + 0.55, overwrite: false }); }, 300);
+  return true;
+}
+function unshout() { clearTimeout(shoutTimer); gsap.killTweensOf('#shout'); $('shout').style.visibility = 'hidden'; }
+
+/* Announcer in play. He only praises fruits that really are on the winning path, so that he never cheers for a dead end. */
+function cheer(f) {
+  lastDrop = f;
+  if (pos[f] !== lv.solution[f]) { streak = 0; owed = null; return; }
+  streak++; if (pos.filter(c => c < 0).length < 2) return;                     // the finish is about to speak for itself
+  const a = lv.fixed.filter(x => x < f).pop(), b = lv.fixed.find(x => x > f);   // did this fruit close a long gap between two clues?
+  if (a !== undefined && b !== undefined && b - a > 3 && pos.slice(a, b + 1).every((c, i) => c === lv.solution[a + i])) praise('section');
+  else if (streak === 3) owed = 'good';
+  else if (streak === 6) owed = 'great';
+  else if (streak >= 10 && streak % 4 === 2) owed = 'wow';
+  if (owed && praise(owed)) owed = null;                     // still talking? the praise waits for the next right move
+}
+function illegal(f, c, base) {
+  combo = streak = 0; owed = null; Sound.error(); buzz([25, 40, 25]);
+  const t = tiles[c]; t.classList.add('bad'); setTimeout(() => t.classList.remove('bad'), 480);
+  gsap.fromTo(t, { x: -5 }, { x: 0, duration: 0.45, ease: 'elastic.out(2,.22)', clearProps: 'transform' });
+  const near = [f - 1, f + 1].filter(g => g >= 0 && g < n), on = near.filter(g => base[g] >= 0);
+  coach(base.includes(c) ? 'That tile is taken.' : on.length ? `${nameOf(f)} has to touch ${on.map(nameOf).join(' and ')}.` : `${nameOf(f)} has to wait for ${near.map(nameOf).join(' or ')}.`, 3.5);
+}
+/* a placed fruit flies back to its tray place */
+function sendHome(f, from) {
+  const p = pieces[f]; if (!p) return; const a = from || local(p), s = local(slots[f].querySelector('.pic')), full = slots[f].querySelector('.full'); p.remove(); pieces[f] = null; fly(f, a, s, full);
+}
+function fly(f, a, b, reveal) {
+  const m = new Image(); m.src = src(f); m.alt = ''; $('fxFruit').append(m); reveal.style.opacity = 0; const w = b.w * 0.96; m.style.width = w + 'px';
+  gsap.fromTo(m, { x: a.x - w / 2, y: a.y - w / 2, scale: a.w / w }, { x: b.x - w / 2, y: b.y - w / 2, scale: 1, duration: 0.32, ease: 'power2.inOut', onComplete() { m.remove(); reveal.style.opacity = ''; gsap.fromTo(reveal, { scale: 1.2 }, { scale: 1, duration: 0.4, ease: 'elastic.out(1,.4)', clearProps: 'scale' }); } });
+}
+/* takes fruit f off the board, together with every fruit that depended on it */
+function takeBack(f, from) {
+  const r = E.removeFruit(pos, lv.fixed, f); if (!r.removed.length) return;
+  snapshot(); count.undos++; combo = streak = 0; owed = null; hinted = null; r.removed.forEach((x, i) => sendHome(x, i ? null : from)); pos = r.pos; refresh(); Sound.undo();
+  if (r.removed.length > 1) coach(`${r.removed.slice(1).map(nameOf).join(', ')} lost the link to a clue and went back too.`, 4); else coach('');
+  if (L === 1) setTimeout(lesson, 600);
+}
+$('undo').onclick = () => {
+  if (busy || drag || !history.length) return; const to = history.pop(); count.undos++; combo = streak = 0; owed = null; selected = -1; hinted = null;
+  for (let f = 0; f < n; f++) if (pos[f] !== to[f] && pos[f] >= 0) sendHome(f);
+  const back = []; for (let f = 0; f < n; f++) if (pos[f] !== to[f] && to[f] >= 0) back.push(f);
+  pos = to; back.forEach(f => { const p = addPiece(f); gsap.from(p, { scale: 0, duration: 0.4, ease: 'back.out(2)', clearProps: 'transform' }); });
+  refresh(); Sound.undo(); coach(''); if (L === 1) setTimeout(lesson, 600);
+};
+$('restart').onclick = () => {
+  if (busy || drag) return; Sound.undo(); if (history.length) count.restarts++; coach(''); resetBoard(); layout();
+  gsap.from(pieces.filter(Boolean), { scale: 0, duration: 0.45, stagger: 0.05, ease: 'back.out(2)', clearProps: 'transform' }); if (L === 1) setTimeout(lesson, 500);
+};
+function showHints() { $('hintLeft').textContent = save.hints; $('hint').classList.toggle('empty', !save.hints); $('hint').setAttribute('aria-label', `Hint, ${save.hints} left`); }
+/* Hint: uses one of the player's saved hints. Tapping again while the same hint is still on the board is free.
+   It points at a fruit that blocks the path, or else shows one correct next tile. */
+$('hint').onclick = () => {
+  if (busy || drag) return;
+  if (!hinted && save.hints < 1) { nudge($('hint')); coach('No hints left.', 3); return; }
+  stopHand();
+  if (!hinted) {
+    const S = lv.solution, wrong = pos.map((c, f) => f).filter(f => pos[f] >= 0 && pos[f] !== S[f]);
+    if (wrong.length) hinted = { wrong: wrong.find(f => [f - 1, f + 1].some(g => g >= 0 && g < n && pos[g] === S[g])) ?? wrong[0] };
+    else { const m = E.legalMoves(adj, pos).filter(([f, c]) => S[f] === c); m.sort((a, b) => E.legalMoves(adj, pos).filter(x => x[0] === a[0]).length - E.legalMoves(adj, pos).filter(x => x[0] === b[0]).length); hinted = { f: m[0][0], c: m[0][1] }; }
+    count.hints++; save.hints--; store(); gsap.fromTo('#hintLeft', { scale: 1.7 }, { scale: 1, duration: 0.6, ease: 'elastic.out(1.2,.4)', clearProps: 'transform' });
+  }
+  Sound.hint(); refresh();
+  if (hinted.wrong !== undefined) { pieces[hinted.wrong].classList.add('wrong'); coach(`${nameOf(hinted.wrong)} blocks the path here. Drag it back to the tray.`); }
+  else { const t = tiles[hinted.c]; t.classList.add('hinted'); t.insertAdjacentHTML('beforeend', `<img class="ghost" src="${src(hinted.f)}" alt="">`); slots[hinted.f].classList.add('hinted'); const p = local(t); FX.sparkle(p.x, p.y, 12); coach(`${nameOf(hinted.f)} fits on the glowing tile.`); }
+};
+setInterval(() => { if (screen === 'game' && !busy && $('settings').hidden && !document.hidden) seconds++; }, 1000);
+
+/* ---------- drag and drop, plus tap-to-select ---------- */
+let drag = null;
+function cellAt(x, y) {
+  const b = $('board').getBoundingClientRect(), a = app.getBoundingClientRect(); let best = -1, bd = 0.6;
+  lv.cells.forEach((_, i) => { const [cx, cy] = centre(i), d = Math.hypot((x + a.left - b.left) / W1 - (cx - origin[0]), (y + a.top - b.top) / W1 - (cy - origin[1])); if (d < bd) { bd = d; best = i; } });
+  return best;
+}
+$('game').addEventListener('pointerdown', e => {
+  if (busy || drag || e.button > 0) return;
+  const s = e.target.closest('.slot'), p = e.target.closest('.piece'), t = e.target.closest('.tile'); let f = -1, board = false;
+  if (s && !s.classList.contains('used')) f = +s.dataset.fruit; else if (p) { f = +p.dataset.fruit; board = true; } else if (!t) return;
+  const a = app.getBoundingClientRect();
+  drag = { id: e.pointerId, f, board, tile: t ? +t.dataset.cell : -1, x0: e.clientX, y0: e.clientY, ax: a.left, ay: a.top, lift: e.pointerType === 'mouse' ? 0 : 38, on: false, over: -1, locked: board && lv.fixed.includes(f) };
+});
+addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return; const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+  if (!drag.on) {
+    if (Math.hypot(dx, dy) < 7 || drag.f < 0) return;
+    if (drag.locked) { gsap.fromTo(pieces[drag.f], { rotation: -8 }, { rotation: 0, duration: 0.5, ease: 'elastic.out(2,.25)' }); coach('Fruits on gold tiles are clues. They stay in place.', 3); drag = null; return; }
+    drag.on = true; stopHand(); selected = -1; refresh();
+    const el = drag.board ? pieces[drag.f] : slots[drag.f].querySelector('.full'), r = local(el), w = W1 * 0.82; drag.el = el; el.style.visibility = 'hidden';
+    const g = new Image(); g.src = src(drag.f); g.alt = ''; g.style.width = w + 'px'; $('fxFruit').append(g); drag.g = g; drag.w = w;
+    gsap.set(g, { x: r.x - w / 2, y: r.y - w / 2, scale: r.w / w }); gsap.to(g, { scale: 1.12, duration: 0.2, ease: 'back.out(3)' });
+    drag.qx = gsap.quickTo(g, 'x', { duration: 0.07, ease: 'power2.out' }); drag.qy = gsap.quickTo(g, 'y', { duration: 0.07, ease: 'power2.out' }); drag.qr = gsap.quickTo(g, 'rotation', { duration: 0.25 });
+    Sound.pick(); buzz(6);
+  }
+  drag.x = e.clientX - drag.ax; drag.y = e.clientY - drag.ay - drag.lift;
+  drag.qx(drag.x - drag.w / 2); drag.qy(drag.y - drag.w / 2); drag.qr(Math.max(-16, Math.min(16, (e.movementX || 0) * 1.6)));
+  const c = cellAt(drag.x, drag.y); if (c !== drag.over) { if (drag.over >= 0) tiles[drag.over].classList.remove('over'); if (c >= 0 && (pos.indexOf(c) < 0 || pos[drag.f] === c)) tiles[c].classList.add('over'); drag.over = c; }
+});
+function endDrag(e, cancelled) {
+  if (!drag || e.pointerId !== drag.id) return; const d = drag; drag = null;
+  if (!d.on) { if (!cancelled) tap(d); return; }
+  if (d.over >= 0) tiles[d.over].classList.remove('over');
+  gsap.killTweensOf(d.g); d.g.remove(); d.el.style.visibility = '';
+  const at = { x: d.x, y: d.y, w: d.w }; let c = d.over; if (c < 0) c = cellAt(d.x, d.y + d.lift);
+  const home = () => { if (d.board) { const p = pieces[d.f], r = local(p); gsap.from(p, { x: at.x - r.x, y: at.y - r.y, duration: 0.3, ease: 'power2.out', clearProps: 'transform' }); } else { const pic = slots[d.f].querySelector('.pic'); fly(d.f, at, local(pic), d.el); } };
+  if (cancelled) return home();
+  if (c >= 0) { if (pos[d.f] === c) return home(); if (!tryPlace(d.f, c, at)) home(); return; }
+  if (d.board) takeBack(d.f, at); else home();
+}
+addEventListener('pointerup', e => endDrag(e)); addEventListener('pointercancel', e => endDrag(e, true));
+function tap(d) {
+  if (d.f >= 0 && !d.board) { selected = selected === d.f ? -1 : d.f; Sound.pick(); refresh(); if (selected >= 0) coach(`${nameOf(d.f)}: now tap a tile.`, 4); }
+  else if (d.board) { gsap.fromTo(pieces[d.f].firstChild, { scale: 1.25 }, { scale: 1, duration: 0.5, ease: 'elastic.out(1.2,.4)' }); Sound.pick(); coach(nameOf(d.f), 2); }
+  else if (d.tile >= 0 && selected >= 0) tryPlace(selected, d.tile, null);
+}
+$('game').addEventListener('keydown', e => {      // keyboard: Enter picks and places, Backspace takes back
+  const s = e.target.closest('.slot'), t = e.target.closest('.tile'); if (busy || !(s || t)) return;
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (s && !s.classList.contains('used')) tap({ f: +s.dataset.fruit, tile: -1 }); else if (t) tap({ f: -1, tile: +t.dataset.cell }); }
+  if (t && (e.key === 'Backspace' || e.key === 'Delete')) { const f = pos.indexOf(+t.dataset.cell); if (f >= 0) takeBack(f); }
+});
+document.addEventListener('touchmove', e => { if (!e.target.closest('#mapScroll,#players .panel,input')) e.preventDefault(); }, { passive: false });
+document.addEventListener('contextmenu', e => e.preventDefault());
+
+/* ---------- winning ---------- */
+let earned = 0;
+async function win() {
+  busy = true; coach(''); const level = L; earned = E.stars({ ...count, seconds, tiles: n });
+  save.stars[level] = Math.max(save.stars[level] || 0, earned); const first = save.unlocked === level; if (first) save.unlocked = level + 1; store(); pendingHop = first ? 1 : 0;
+  await wait(0.65);
+  for (let f = 0; f < n; f++) {
+    if (L !== level || screen !== 'game') return;
+    const p = local(pieces[f]); Sound.glow(f); FX.sparkle(p.x, p.y, 8, '#fff7b0', 50);
+    gsap.timeline().to(pieces[f], { y: -W1 * 0.24, scale: 1.24, duration: 0.15, ease: 'power2.out' }).to(pieces[f], { y: 0, scale: 1, duration: 0.5, ease: 'bounce.out' }); await wait(0.13);
+  }
+  await wait(0.45); if (L !== level || screen !== 'game') return;
+  Sound.win(); FX.confetti(level % PER_WORLD ? 80 : 140); buzz([20, 50, 20, 50, 40]);
+  $('winTitle').textContent = ['', 'Path complete!', 'Lovely path!', 'Perfect path!'][earned];
+  $('winText').textContent = earned === 3 ? `Level ${level} finished with all three stars.` : earned === 2 ? 'Fewer hints and undos will earn the third star.' : 'You made it through. Replay any time for more stars.';
+  $('winStars').innerHTML = [0, 1, 2].map(() => `<div>${icon('nostar')}</div>`).join('');
+  $('winRow').innerHTML = pos.map((c, f) => `<img src="${src(f)}" alt="" style="width:${Math.min(16, 118 / n)}%">`).join('');
+  openOverlay('done'); $('continue').focus({ preventScroll: true });
+  if (!calm) gsap.fromTo('#winRow img', { y: 0 }, { y: -10, duration: 0.3, stagger: { each: 0.09, repeat: -1, repeatDelay: 1.4, yoyo: false }, ease: 'sine.inOut', yoyo: true, repeat: 1 });
+  await wait(0.5);
+  for (let i = 0; i < earned; i++) {
+    if ($('done').hidden) return; const box = $('winStars').children[i]; if (!box) return; box.insertAdjacentHTML('beforeend', icon('star')); const s = box.lastChild;
+    gsap.fromTo(s, { scale: 3.2, rotation: -120, opacity: 0 }, { scale: 1, rotation: 0, opacity: 1, duration: 0.38, ease: 'power3.in' }); await wait(0.36);
+    Sound.star(i); buzz(18); const p = local(box); FX.sparkle(p.x, p.y, 14, '#fff27a', 90); gsap.fromTo(box, { scale: 1.25 }, { scale: 1, duration: 0.5, ease: 'elastic.out(1.2,.4)' }); await wait(0.2);
+  }
+  if (earned === 3) Sound.sparkle();
+  if (!$('done').hidden) Sound.say('done' + earned, { delay: earned === 3 ? 0.55 : 0.3, must: true });
+}
+$('continue').onclick = () => {
+  Sound.click(); closeOverlay('done');
+  if (L % PER_WORLD === 0) worldFinale(worldOf(L)); else { world = worldOf(L); show('map'); }
+};
+$('replay').onclick = () => { Sound.click(); closeOverlay('done'); pendingHop = 0; startLevel(L); if (screen === 'game') enter(); };
+/* Level 25 of a world: celebrate, then reveal and open the next world. */
+async function worldFinale(w) {
+  const o = $('orbit'), nx = WORLDS[w + 1], built = worldBuilt(w + 1), many = LEVELS[lastOf(w) - 1].cells.length, btn = $('worldBtn');
+  $('worldTitle').innerHTML = `${WORLDS[w].name}<br>complete!`; $('worldStars').textContent = `${starsIn(w)} of ${PER_WORLD * 3} stars`;
+  btn.textContent = built ? `Enter ${nx.name}` : 'Back to map'; btn.style.visibility = 'hidden';
+  o.innerHTML = icon('star') + [...Array(many)].map((_, f) => `<img src="${art(f)}" alt="">`).join('');
+  $('worldDone').hidden = false; gsap.fromTo('#worldDone', { clipPath: 'circle(0% at 50% 34%)' }, { clipPath: 'circle(120% at 50% 34%)', duration: 1.1, ease: 'power2.inOut', clearProps: 'clipPath' });
+  Sound.world(); buzz([30, 60, 30, 60, 90]); const wd = Math.min(app.clientWidth * (many > 10 ? 0.125 : 0.17), 88), r = Math.min(app.clientWidth * 0.4, app.clientHeight * 0.255), s = { a: 0, k: 0 };
+  const put = () => o.querySelectorAll('img').forEach((m, i) => { const a = s.a + i / many * Math.PI * 2 - Math.PI / 2; m.style.width = wd + 'px'; m.style.transform = `translate(${Math.cos(a) * r * s.k - wd / 2}px,${Math.sin(a) * r * s.k - wd / 2}px) scale(${0.3 + 0.7 * s.k})`; }); put();
+  gsap.to(s, { k: 1, duration: 1.6, delay: 0.5, ease: 'elastic.out(1,.6)', onUpdate: put });
+  if (!calm) gsap.to(s, { a: Math.PI * 2, duration: 26, ease: 'none', repeat: -1, onUpdate: put, id: 'orbit' });
+  gsap.from(['#worldTitle', '#worldStars'], { scale: 0, duration: 0.7, stagger: 0.18, delay: 0.9, ease: 'back.out(2)', clearProps: 'transform' }); FX.confetti(150);
+  setTimeout(() => Sound.say('world', { must: true }), 1500);
+  await wait(4.6); if ($('worldDone').hidden) return;
+  if (nx) {                                       // the star turns into a window on the next world, and its lock breaks
+    const old = o.querySelector('svg'), v = document.createElement('div'); v.className = 'worldArt'; v.style.backgroundImage = `url(${nx.thumb})`; v.style.backgroundPosition = nx.focus; v.innerHTML = icon('lock'); if (!built) v.style.filter = 'saturate(.55)';
+    gsap.to(old, { scale: 0, rotation: 180, transformOrigin: '50% 50%', duration: 0.35, ease: 'back.in(2)', onComplete: () => old.remove() }); o.append(v);
+    gsap.fromTo(v, { scale: 0, xPercent: -50, yPercent: -50 }, { scale: 1, duration: 0.8, delay: 0.25, ease: 'elastic.out(1,.6)' }); Sound.hint(); await wait(1.1);
+    if (built) {
+      const lock = v.firstChild; gsap.fromTo(lock, { rotation: -14 }, { rotation: 14, duration: 0.07, repeat: 9, yoyo: true, transformOrigin: '50% 60%' }); await wait(0.75);
+      const p = local(v); Sound.world(); buzz([20, 30, 60]); FX.sparkle(p.x, p.y, 34, '#fffbe0', 170); FX.confetti(110); gsap.to(lock, { scale: 2.4, opacity: 0, duration: 0.45, ease: 'power2.out' }); Sound.say('next', { delay: 1.1, must: true });
+    }
+    const T = $('worldTitle'), P = $('worldStars'); gsap.fromTo([T, P], { scale: 1 }, { scale: 0.6, opacity: 0, duration: 0.18, onComplete() {
+      T.innerHTML = built ? `${nx.name}<br>unlocked!` : `Next: ${nx.name}`; P.textContent = built ? `Levels ${firstOf(w + 1)}–${lastOf(w + 1)}` : `Levels ${firstOf(w + 1)}–${lastOf(w + 1)} are growing`;
+      gsap.to([T, P], { scale: 1, opacity: 1, duration: 0.6, stagger: 0.1, ease: 'back.out(2.2)', clearProps: 'transform,opacity' }); } });
+    await wait(0.6);
+  }
+  btn.style.visibility = ''; gsap.from(btn, { scale: 0, duration: 0.6, ease: 'back.out(2)', clearProps: 'transform' }); btn.focus({ preventScroll: true });
+  btn.onclick = () => { btn.onclick = null; Sound.click(); const x = gsap.getById('orbit'); if (x) x.kill(); closeOverlay('worldDone'); if (built) travel(w + 1); else { world = w; show('map'); } };
+}
+
+/* ---------- settings ---------- */
+const SLIDERS = [['volMusic', 'music'], ['volSfx', 'sfx'], ['volVoice', 'voice']];
+function syncSettings() { SLIDERS.forEach(([i, k]) => { $(i).value = save[k] * 100; $(i).style.setProperty('--v', save[k] * 100 + '%'); }); $('mute').checked = save.mute; $('talk').checked = save.talk; $('volVoice').disabled = !save.talk; $('vib').checked = save.vib; $('reset').textContent = 'Erase progress'; }
+SLIDERS.forEach(([i, k]) => { $(i).oninput = e => { save[k] = e.target.value / 100; e.target.style.setProperty('--v', e.target.value + '%'); applySound(); }; $(i).onchange = () => { store(); if (k === 'sfx') Sound.pop(2); if (k === 'voice') Sound.say('good', { delay: 0, must: true }); }; });
+$('talk').onchange = e => { save.talk = e.target.checked; $('volVoice').disabled = !save.talk; store(); applySound(); Sound.click(); if (save.talk) Sound.say('good', { must: true }); else Sound.hush(); };
+$('mute').onchange = e => { save.mute = e.target.checked; store(); applySound(); Sound.click(); };
+$('vib').onchange = e => { save.vib = e.target.checked; store(); Sound.click(); buzz(30); };
+$('reset').onclick = e => {
+  Sound.click(); if (e.target.textContent === 'Erase progress') { e.target.textContent = 'Tap again to erase all levels and stars'; return; }
+  save.stars = {}; save.unlocked = 1; save.era = (save.era || 0) + 1; world = 0; store();   // the hint counter stays as it is
+  closeOverlay('settings'); if (screen === 'menu') return; if (screen === 'map') buildMap(); else show('map');
+};
+document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => {
+  const a = b.dataset.act; if (drag) return; Sound.click();
+  if (a === 'settings') { syncSettings(); openOverlay('settings'); } else if (a === 'close') closeOverlay('settings'); else if (a === 'closeWorlds') closeOverlay('worlds'); else if (a === 'closePlayers') { if (face === 'code') $('codeDone').click(); else closeOverlay('players'); }
+  else { if (screen === 'game') { stopHand(); coach(''); } show(a); }
+}));
+['settings', 'worlds', 'players'].forEach(o => $(o).addEventListener('click', e => { if (e.target === $(o) && !(o === 'players' && face === 'code')) closeOverlay(o); }));
+addEventListener('keydown', e => { if (e.key === 'Escape') ['settings', 'worlds', 'players'].forEach(o => $(o).hidden || closeOverlay(o)); });
+
+/* ---------- players ---------- */
+const lastWorld = () => Math.min(worldOf(save.unlocked), WORLDS.filter(w => w.road).length - 1);
+const progress = s => { let t = 0; for (const l in s.stars) t += s.stars[l]; return `Level ${Math.min(s.unlocked, LEVELS.length)} · ${t} ${t === 1 ? 'star' : 'stars'}`; };
+function refreshAll() { world = lastWorld(); applySound(); syncSettings(); setMood(world); showHints(); drawWho(); }
+function drawWho() {
+  const p = Players.cur(), b = $('who'); b.querySelector('img').src = art(p ? p.fruit % 10 : 0);
+  b.querySelector('b').textContent = p ? p.name : 'Log in'; b.querySelector('small').textContent = p ? progress(save) : 'or create a player';
+}
+function pickPlayer(p) { save = Object.assign(fresh(), p.save); refreshAll(); closeOverlay('players'); hello(); }
+const hello = () => { Sound.sparkle(); gsap.fromTo('#who', { scale: 0.7 }, { scale: 1, duration: 0.7, ease: 'elastic.out(1.1,.5)', clearProps: 'transform' }); };
+/* One panel, four faces: signup, login, protect (a player from before passwords) and me (logged in). */
+let face = 'signup', sureDrop = false, checking = false;
+const MIN_PASS = Players.net ? 8 : 6;
+function drawPlayers() {
+  const me = Players.cur(), card = $('playerMe');
+  if (me) { card.querySelector('img').src = art(me.fruit % 10); card.querySelector('b').textContent = me.name; card.querySelector('span').textContent = progress(me.save); }
+  $('dropMe').textContent = sureDrop ? 'Tap again to delete the player and all progress' : 'Delete this player';
+  $('keptWhere').textContent = ['login', 'recover', 'code'].includes(face) ? '' : Players.net ? face === 'signup' ? 'Pick a nickname, not your full name. You can log in from any phone.' : Players.cloud() ? 'Saved to your account. Log in from any phone.' : 'No connection right now. Your progress is safe on this phone and will be sent later.' : (Players.cloud() ? 'Saved to your Claude account, so it follows you to other devices.' : 'Saved on this device.') + (face === 'me' ? '' : ' A lost password cannot be recovered yet.');
+}
+function playersView(f) {
+  face = f; sureDrop = false; const isNew = f !== 'login';
+  $('playerMe').hidden = f !== 'me'; $('codeCard').hidden = f !== 'code'; $('codeRow').hidden = f !== 'recover'; $('lostPass').hidden = !(Players.net && f === 'login'); $('passLabel').textContent = f === 'recover' ? 'New password' : 'Password'; $('playerForm').hidden = f === 'me' || f === 'code'; $('nameRow').hidden = f === 'protect'; $('fruitRow').hidden = f !== 'signup'; $('otherWay').hidden = f === 'protect';
+  $('playersTitle').textContent = { signup: 'New player', login: 'Welcome back!', protect: 'Set a password', me: 'Your player', recover: 'New password', code: 'Recovery code' }[f];
+  $('goPlayer').textContent = { signup: 'Create player', login: 'Log in', protect: 'Save password', recover: 'Save and log in' }[f] || ''; $('otherWay').textContent = f === 'login' ? 'Create a new player' : f === 'recover' ? 'Back to log in' : 'I already have a player';
+  $('playerPass').value = ''; $('playerPass').placeholder = isNew ? `At least ${MIN_PASS} characters` : ''; $('playerPass').autocomplete = isNew ? 'new-password' : 'current-password'; peek(false);
+  $('nameNote').textContent = ''; drawPlayers();
+}
+const peek = on => { $('playerPass').type = on ? 'text' : 'password'; $('showPass').textContent = on ? 'Hide' : 'Show'; $('showPass').setAttribute('aria-pressed', on); };
+function openPlayers() { const me = Players.cur(); playersView(me ? me.lock || Players.net ? 'me' : 'protect' : Players.live().length ? 'login' : 'signup'); openOverlay('players'); }
+function guest() { save = Object.assign(fresh(), { music: save.music, sfx: save.sfx, voice: save.voice, talk: save.talk, mute: save.mute, vib: save.vib }); store(); refreshAll(); }
+let picked = 0;
+FRUITS.slice(0, 10).forEach((F, f) => { const l = document.createElement('label'); l.innerHTML = `<input type="radio" name="fruit" value="${f}" aria-label="${F.name}"${f ? '' : ' checked'}><img src="${art(f)}" alt="">`; l.firstChild.onchange = () => { picked = f; Sound.pop(f % 5); }; $('fruitPick').append(l); });
+$('who').onclick = () => { Sound.click(); openPlayers(); };
+$('otherWay').onclick = () => { Sound.click(); playersView(face === 'login' ? 'signup' : 'login'); };
+$('showPass').onclick = () => { peek($('playerPass').type === 'password'); $('playerPass').focus(); };
+$('logOut').onclick = async () => {
+  if (checking) return; checking = true; Sound.click(); store(); const ok = await Players.logout(); checking = false;
+  if (ok) { guest(); playersView('login'); } else $('keptWhere').textContent = 'No connection, so your latest progress is not saved yet. Log out when you are back online.';
+};
+$('lostPass').onclick = () => { Sound.click(); $('playerCode').value = ''; playersView('recover'); };
+let afterCode = null;
+function showCode(code, then) { afterCode = then; $('codeText').textContent = code; $('copyCode').textContent = 'Copy code'; playersView('code'); }
+$('copyCode').onclick = () => { Sound.click(); Promise.resolve().then(() => navigator.clipboard.writeText($('codeText').textContent)).then(() => { $('copyCode').textContent = 'Copied'; }, () => { $('copyCode').textContent = 'Press and hold the code to copy'; }); };
+$('codeDone').onclick = () => { Sound.click(); $('codeText').textContent = ''; const f = afterCode; afterCode = null; if (f) f(); };
+$('dropMe').onclick = async () => {
+  if (checking) return; Sound.click(); if (!sureDrop) { sureDrop = true; return drawPlayers(); }
+  checking = true; try { await Players.remove(Players.cur().id); } catch (x) { checking = false; $('keptWhere').textContent = 'Could not delete the player. Check your connection and try again.'; return; } checking = false; guest(); playersView(Players.live().length ? 'login' : 'signup'); };
+$('playerForm').onsubmit = async e => {
+  e.preventDefault(); if (checking) return;
+  const name = $('playerName').value.trim().replace(/\s+/g, ' '), pass = $('playerPass').value, f = face;
+  const no = (msg, el) => { $('nameNote').textContent = msg; el.focus(); nudge(el); };
+  if (f !== 'protect' && !name) return no('Type a name first.', $('playerName'));
+  if (f === 'signup' && Players.taken(name)) return no('That name is taken. Try another.', $('playerName'));
+  if (f === 'recover' && $('playerCode').value.replace(/[^a-z0-9]/gi, '').length !== 16) return no('Type the 16 letters and numbers of your code.', $('playerCode'));
+  if (!pass) return no('Type a password.', $('playerPass'));
+  if (f !== 'login' && pass.length < MIN_PASS) return no(`Use at least ${MIN_PASS} characters.`, $('playerPass'));
+  if (f === 'signup' && pass.toLowerCase() === name.toLowerCase()) return no('The password must differ from the name.', $('playerPass'));
+  checking = true; $('goPlayer').disabled = true; $('nameNote').textContent = '';
+  try {
+    let p;
+    if (f === 'login') { p = await Players.login(name, pass); if (!p) return no('Wrong name or password.', $('playerPass')); if (typeof p === 'number') return no(`Too many tries. Wait ${p} seconds.`, $('playerPass')); }
+    else if (f === 'recover') { const code = await Players.recover(name, $('playerCode').value, pass); try { await Players.login(name, pass); } catch (x) { /* the new code must still be shown */ } p = { code }; }
+    else if (f === 'protect') { await Players.protect(pass); p = Players.cur(); }
+    else { store(); p = await Players.create(name, picked, save, pass); try { localStorage.setItem(KEY + '.before', localStorage.getItem(KEY)); localStorage.removeItem(KEY); } catch (x) { /* storage blocked */ } }   // a new player takes over what was played without one
+    document.activeElement.blur(); $('playerName').value = $('playerPass').value = $('playerCode').value = ''; if (p.code) showCode(p.code, () => Players.cur() ? pickPlayer(Players.cur()) : playersView('login')); else pickPlayer(p);
+  } catch (x) {
+    const say = { offline: 'No connection. Check your internet and try again.', name_taken: 'That name is taken. Try another.', bad_name: 'Pick a shorter, simpler name.', weak_password: 'Pick a stronger password.', wrong_code: 'Wrong name or code.', slow_down: 'Too many tries. Wait a while and try again.' };
+    no(say[x.code] || (x.status === 429 ? say.slow_down : Players.net ? 'Something went wrong. Try again in a minute.' : 'This browser could not secure the password. Try another browser.'), $(/name/.test(x.code) ? 'playerName' : x.code === 'wrong_code' ? 'playerCode' : 'playerPass'));
+  }
+  finally { checking = false; $('goPlayer').disabled = false; }
+};
+Players.on(m => {                                                              // news from another device
+  if (!m) { save = fresh(); store(); refreshAll(); if (screen !== 'menu') show('menu'); return; }
+  save = Object.assign(fresh(), m);
+  applySound(); showHints(); if (screen === 'map') buildMap(); else if (screen === 'menu') { world = lastWorld(); setMood(world); }
+}, () => { drawWho(); if ($('players').hidden || checking || face === 'code') return; if (face === 'signup' && !$('playerName').value && !$('playerPass').value && !$('playerForm').contains(document.activeElement) && Players.live().length) playersView('login'); else drawPlayers(); });
+drawWho(); Players.connect(); const needs = () => !Players.cur() || !(Players.cur().lock || Players.net); if (needs()) setTimeout(() => { if (needs() && screen === 'menu' && $('players').hidden && $('settings').hidden) openPlayers(); }, 1100);
+
+/* ---------- start ---------- */
+applySound(); syncSettings(); setMood(world); showHints(); store();
+['pointerup', 'touchend', 'keydown'].forEach(ev => addEventListener(ev, () => Sound.start(), { passive: true }));
+document.addEventListener('visibilitychange', () => document.hidden ? Sound.suspend() : Sound.resume());
+/* iPhone browsers fire resize while scrolling, when their bars slide away. The map is drawn in percentages, so it only needs a rebuild when the width changes. */
+let rz, lastW = innerWidth; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { layout(); if (innerWidth !== lastW) { lastW = innerWidth; if (screen === 'map') buildMap(); } }, 120); });
+(document.fonts && document.fonts.load ? document.fonts.load('120px Titan').catch(() => {}) : Promise.resolve()).then(drawLogo);
+if ('serviceWorker' in navigator && location.protocol === 'https:' && self === top) navigator.serviceWorker.register('sw.js').catch(() => {});
+self.FruitPath = { hints: () => save.hints, world: () => world, spots: w => roadOf(w).spots, state: () => ({ L, pos: pos && pos.slice(), count, seconds, screen, busy, earned }), tiles: () => tiles, slots: () => slots };
+}
