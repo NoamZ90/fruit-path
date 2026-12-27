@@ -105,19 +105,22 @@ function roadOf(w) {
     d += `C${b[0] + (c[0] - a[0]) / 6} ${b[1] + (c[1] - a[1]) / 6} ${c[0] - (e[0] - b[0]) / 6} ${c[1] - (e[1] - b[1]) / 6} ${c[0]} ${c[1]}`;
   }
   p.setAttribute('d', d); W.path = p; W.len = p.getTotalLength();
-  W.pts = []; for (let k = 0; k <= 400; k++) { const q = p.getPointAtLength(W.len * k / 400); W.pts.push([q.x, q.y]); }
-  const near = y => { let best = 0, bd = 1e9; W.pts.forEach((q, k) => { const g = Math.abs(q[1] - y); if (g < bd) { bd = g; best = k; } }); return W.len * best / 400; };
-  const s0 = near(W.from), s1 = near(W.to);
-  W.at = [...Array(PER_WORLD)].map((_, i) => s0 + (s1 - s0) * i / (PER_WORLD - 1));
+  const M = W.pts = [], K = 1200; for (let k = 0; k <= K; k++) { const q = p.getPointAtLength(W.len * k / K); M.push([q.x, q.y]); }
+  const near = y => { let best = 0, bd = 1e9; W.pts.forEach((q, k) => { const g = Math.abs(q[1] - y); if (g < bd) { bd = g; best = k; } }); return best; };
+  /* the same straight distance between every two neighbours, so that no two circles crowd each other in a bend */
+  const k0 = near(W.from), k1 = near(W.to), far = (a, b) => Math.hypot(M[a][0] - M[b][0], M[a][1] - M[b][1]);
+  const walk = gap => { const at = [k0]; for (let k = k0; k <= k1 && at.length < PER_WORLD; k++) if (far(k, at[at.length - 1]) >= gap) at.push(k); return at; };
+  let lo = 20, hi = 600; for (let i = 0; i < 30; i++) { const mid = (lo + hi) / 2; if (walk(mid).length === PER_WORLD) lo = mid; else hi = mid; }
+  W.at = walk(lo).map(k => W.len * k / K);
   W.spots = W.at.map(l => { const q = p.getPointAtLength(l); return [q.x, q.y]; });
   return W;
 }
 function buildMap() {
-  const w = world, W = roadOf(w), el = $('mapWorld'), sc = $('mapScroll'), vw = app.clientWidth, k = vw / 960;
+  const w = world, W = roadOf(w), el = $('mapWorld'), sc = $('mapScroll'), vw = app.clientWidth * W.zoom, k = vw / 960;
   const done = save.unlocked > lastOf(w), cur = Math.min(save.unlocked, lastOf(w)), ci = cur - firstOf(w), pc = (x, y) => `left:${x / 9.6}%;top:${y / W.h * 100}%`;
   setMood(w); $('worldName').textContent = W.name; $('worldRange').textContent = `Levels ${firstOf(w)}–${lastOf(w)}`; $('starTotal').textContent = starsIn(w);
-  el.style.cssText = `aspect-ratio:960/${W.h};--nw:${W.node}%`;
-  const upto = W.pts.filter((_, i) => W.len * i / 400 <= W.at[ci]).map(p => p.map(v => v.toFixed(1)).join(' ')).join('L');
+  el.style.cssText = `aspect-ratio:960/${W.h};--nw:${W.node}%;--zoom:${W.zoom}`;
+  const upto = W.pts.filter((_, i) => W.len * i / (W.pts.length - 1) <= W.at[ci]).map(p => p.map(v => v.toFixed(1)).join(' ')).join('L');
   let h = W.art.map((a, i) => `<img class="art" src="${a}" alt="" style="top:${i * 100 / W.art.length}%;--sh:${100 / W.art.length}%">`).join('') + `<svg class="trail" viewBox="0 0 960 ${W.h}"><path d="M${upto}" fill="none" stroke="#f6a9bd" stroke-opacity=".6" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/><path id="trailLine" d="M${upto}" fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round" stroke-dasharray="1 38"/></svg>`;
   h += W.falls.map(([x, y, a, b]) => `<div class="fall" style="${pc(x, y)};width:${a / 9.6}%;height:${b / W.h * 100}%"></div>`).join('') + `<div class="portal" style="${pc(W.portal[0], W.portal[1])};width:${W.portal[2] / 9.6}%"></div>`;
   h += W.glints.map(([x, y], i) => `<i class="glint" style="${pc(x, y)};animation-delay:${-i * 0.37}s"></i>`).join('');
@@ -182,30 +185,14 @@ function local(el) { const a = app.getBoundingClientRect(), r = el.getBoundingCl
 /* ---------- puzzle ---------- */
 let L = 0, lv, adj, n, pos, history, count, combo, streak, owed, seconds, busy = false, pieces, tiles, slots, W1, selected = -1, hinted = null, handTween, coachTimer;
 const COACH = {
-  2: 'New fruit: Fig! Every fruit touches the one before it and the one after it.',
-  3: 'New fruit: Grapes! A tile can look right and still block the path. Drag a fruit back to the tray to take it off.',
-  4: 'Fewer clues now. Count the empty tiles before you choose a way round.',
-  5: 'New fruit: Honeydew! The path has to go all the way round the hole.',
-  6: 'Only two clues. You can build the path in both directions.',
-  7: 'New fruit: Indian Fig, the fruit of the prickly pear cactus.',
+  2: 'Every fruit touches the one before it and the one after it.',
+  3: 'A tile can look right and still block the path. Drag a fruit back to the tray to take it off.',
+  4: 'Few clues. Count the empty tiles before you choose a way round.',
+  6: 'You can build the path in both directions.',
   8: 'Look for corner tiles. The path needs a way in and a way out.',
-  9: 'Two clues, nine fruits. Think a few tiles ahead.',
-  10: 'New fruit: Jackfruit! All ten, from Apple to Jackfruit.',
-  11: 'A smaller board to catch your breath.',
-  15: 'A tile with only two free neighbours is a tunnel. The path must run through it.',
+  12: 'A tile with only two free neighbours is a tunnel. The path must run through it.',
   20: 'Five levels to the edge of the garden.',
   25: 'The last level of Fruit Garden. Finish it to open the next world!',
-  26: 'New fruit: Kiwi! It joins all ten garden fruits, after Jackfruit.',
-  28: 'New fruit: Lemon!',
-  29: 'Mind the hole. The path has to go round it.',
-  31: 'New fruit: Mango!',
-  33: 'New fruit: Nectarine!',
-  36: 'New fruit: Orange!',
-  39: 'New fruit: Pineapple!',
-  42: 'New fruit: Quince!',
-  44: 'New fruit: Raspberry!',
-  47: 'New fruit: Strawberry!',
-  49: 'New fruit: Tangerine! All twenty fruits, from Apple to Tangerine.',
   50: 'The last level of Sunset Island. Take your time.',
 };
 function coach(text, hold) {
@@ -268,7 +255,12 @@ function enter() {
   gsap.from(tiles, { scale: 0, duration: 0.45, stagger: 0.03, ease: 'back.out(1.8)', clearProps: 'transform' });
   gsap.from(pieces.filter(Boolean), { scale: 0, y: -40, duration: 0.5, delay: 0.3, stagger: 0.07, ease: 'back.out(2)', clearProps: 'transform' });
   gsap.from(slots, { y: 60, autoAlpha: 0, duration: 0.4, stagger: 0.03, ease: 'back.out(1.6)', clearProps: 'all' });
-  if (L === 1) setTimeout(lesson, 900); else coach(COACH[L], 9);
+  if (L === 1) setTimeout(lesson, 900); else coach(tip(L), 9);
+}
+function tip(l) {                                                         // the first time a fruit appears, it is introduced
+  const had = LEVELS[l - 2].cells.length, now = LEVELS[l - 1].cells.length, add = FRUITS.slice(had, now).map(f => f.name);
+  const best = Math.max(...LEVELS.slice(0, l - 1).map(v => v.cells.length)), hi = now > best && add.length ? `New fruit${add.length > 1 ? 's' : ''}: ${add.join(' and ')}!` : '';
+  return [hi, COACH[l]].filter(Boolean).join(' ');
 }
 /* Level 1 shows each move with a hand */
 function lesson() {
@@ -325,17 +317,16 @@ function praise(group) {
 }
 function unshout() { clearTimeout(shoutTimer); gsap.killTweensOf('#shout'); $('shout').style.visibility = 'hidden'; }
 
-/* Announcer in play. He only praises fruits that really are on the winning path, so that he never cheers for a dead end. */
+/* Announcer in play. He cheers a run of moves that follow the rules. Whether they are the right ones he never tells: his silence would be a hint. */
 function cheer(f) {
   lastDrop = f;
-  if (pos[f] !== lv.solution[f]) { streak = 0; owed = null; return; }
   streak++; if (pos.filter(c => c < 0).length < 2) return;                     // the finish is about to speak for itself
   const a = lv.fixed.filter(x => x < f).pop(), b = lv.fixed.find(x => x > f);   // did this fruit close a long gap between two clues?
-  if (a !== undefined && b !== undefined && b - a > 3 && pos.slice(a, b + 1).every((c, i) => c === lv.solution[a + i])) praise('section');
+  if (a !== undefined && b !== undefined && b - a > 3 && pos.slice(a, b + 1).every(c => c >= 0)) praise('section');
   else if (streak === 3) owed = 'good';
   else if (streak === 6) owed = 'great';
   else if (streak >= 10 && streak % 4 === 2) owed = 'wow';
-  if (owed && praise(owed)) owed = null;                     // still talking? the praise waits for the next right move
+  if (owed && praise(owed)) owed = null;                     // still talking? the praise waits for the next move
 }
 function illegal(f, c, base) {
   combo = streak = 0; owed = null; Sound.error(); buzz([25, 40, 25]);
