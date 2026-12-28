@@ -46,6 +46,7 @@ function buzz(ms) {
 let screen = 'menu';
 function show(to, after) {
   const a = $(screen), b = $(to); if (to === screen) { after && after(); return; }
+  if (endTrip) endTrip();
   screen = to; b.hidden = false; gsap.killTweensOf([a, b]);
   if (to === 'map') buildMap();
   const fwd = ['menu', 'map', 'game'].indexOf(to) > ['menu', 'map', 'game'].indexOf(a.id);
@@ -163,12 +164,19 @@ $('mapWorld').addEventListener('click', e => {
   if (l > save.unlocked) return nudge(nn.firstChild);
   Sound.click(); startLevel(l);
 });
-/* Moves the map to another world, through a circle that opens from the middle. A locked world is refused. */
+/* Moves the map straight to another world: the new map opens in a growing circle on top of the old one, so nothing behind them ever shows. A locked world is refused. */
+let endTrip = null;
 function travel(w) {
   if (!worldOpen(w) || !worldBuilt(w)) return false;
-  const go = () => { world = w; buildMap(); };
   if (screen !== 'map') { world = w; show('map'); return true; }
-  const s = $('map'); gsap.to(s, { clipPath: 'circle(0% at 50% 45%)', duration: 0.45, ease: 'power2.in', startAt: { clipPath: 'circle(110% at 50% 45%)' }, onComplete() { go(); Sound.sparkle(); gsap.to(s, { clipPath: 'circle(110% at 50% 45%)', duration: 0.65, ease: 'power2.out', clearProps: 'clipPath' }); } });
+  if (endTrip) endTrip();
+  const s = $('map'), at = $('mapScroll').scrollTop, old = s.cloneNode(true);       // a still picture of the old world; it comes after the map in the page, so ids still find the real one
+  old.classList.add('leaving'); old.inert = true; old.setAttribute('aria-hidden', 'true'); s.after(old); old.querySelector('#mapScroll').scrollTop = at;
+  let over = false; const shut = 'circle(0% at 50% 45%)', wide = 'circle(110% at 50% 45%)';
+  const end = endTrip = () => { over = true; endTrip = null; gsap.killTweensOf(s, 'clipPath'); s.style.clipPath = s.style.zIndex = ''; old.remove(); };
+  s.style.zIndex = 3; s.style.clipPath = shut; world = w; buildMap();
+  const ready = [...$('mapWorld').querySelectorAll('img.art')].map(i => i.decode().catch(() => {}));   // the pictures first, for a moment at most
+  Promise.race([Promise.all(ready), wait(1.2)]).then(() => { if (over) return; Sound.sparkle(); gsap.fromTo(s, { clipPath: shut }, { clipPath: wide, duration: 0.7, ease: 'power2.inOut', onComplete: end }); });
   return true;
 }
 function listWorlds() {
