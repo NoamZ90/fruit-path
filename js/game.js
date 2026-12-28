@@ -612,6 +612,14 @@ document.addEventListener('visibilitychange', () => document.hidden ? Sound.susp
 /* iPhone browsers fire resize while scrolling, when their bars slide away. The map is drawn in percentages, so it only needs a rebuild when the width changes. */
 let rz, lastW = innerWidth; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { layout(); if (innerWidth !== lastW) { lastW = innerWidth; if (screen === 'map') buildMap(); } }, 120); });
 (document.fonts && document.fonts.load ? document.fonts.load('120px Titan').catch(() => {}) : Promise.resolve()).then(drawLogo);
-if ('serviceWorker' in navigator && location.protocol === 'https:' && self === top) navigator.serviceWorker.register('sw.js').catch(() => {});
+/* A new version is fetched in the background. It takes over by itself on the start screen, or on coming back to the app, but never in the middle of a level or a form. */
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && self === top) {
+  const sw = navigator.serviceWorker; let had = !!sw.controller, fresh = false;
+  const seen = e => !!e && !e.hidden && e.getClientRects().length > 0;
+  const swap = back => { if (fresh && !document.hidden && !seen($('game')) && !seen($('done')) && ![...document.querySelectorAll('[role=dialog]')].some(seen) && (back || seen($('play')))) { fresh = false; location.reload(); } };
+  sw.addEventListener('controllerchange', () => { if (had) fresh = true; had = true; swap(); });
+  sw.register('sw.js', { updateViaCache: 'none' }).then(r => document.addEventListener('visibilitychange', () => { if (document.hidden) return; r.update().catch(() => {}); swap(true); })).catch(() => {});
+  setInterval(swap, 1500, false);
+}
 self.FruitPath = { hints: () => save.hints, world: () => world, spots: w => roadOf(w).spots, state: () => ({ L, pos: pos && pos.slice(), count, seconds, screen, busy, earned }), tiles: () => tiles, slots: () => slots };
 }
