@@ -155,7 +155,7 @@ function buildMap() {
     h += `<button class="node ${open ? FAMILY[Math.floor(i / 5)] : 'locked'}${l === cur && !done ? ' now' : ''}" data-level="${l}" style="${pc(x, y)}" aria-label="Level ${l}${open ? `, ${st} of 3 stars` : ', locked'}"><div class="disc">${open ? `<span>${l}</span>` : icon('lock')}</div>${open && st ? `<div class="st">${[0, 1, 2].map(j => icon(j < st ? 'star' : 'nostar')).join('')}</div>` : ''}</button>`;
   });
   const nx = WORLDS[w + 1], ready = done && worldBuilt(w + 1);
-  h += `<div class="gate" style="${pc(...W.exit)}">${ready ? `<button class="btn sage" data-world="${w + 1}">${nx.name}</button>` : `<div class="sign">${nx ? nx.name : 'Harvest Gate'}<small>${done ? nx ? 'Growing soon' : 'You did it all!' : `Finish level ${lastOf(w)}`}</small></div>`}</div>`;
+  h += `<div class="gate" style="${pc(...W.exit)}">${ready ? `<button class="btn sage" data-world="${w + 1}">${nx.name}</button>` : `<div class="sign">${nx ? nx.name : W.name}<small>${done ? nx ? 'Growing soon' : 'You did it all!' : `Finish level ${lastOf(w)}`}</small></div>`}</div>`;
   h += `<div class="gate" style="${pc(...W.entry)}">${w ? `<button class="btn lav" data-world="${w - 1}">${WORLDS[w - 1].name}</button>` : `<div class="sign">${W.name}<small>Levels ${firstOf(w)}–${lastOf(w)}</small></div>`}</div>`;
   const wing = c => `<div class="fly"><svg viewBox="0 0 40 32"><g class="w"><path d="M20 16C10-2 0 2 2 11s12 9 18 5zM20 16c-10 0-15 6-12 11s10 1 12-11zM20 16C30-2 40 2 38 11s-12 9-18 5zM20 16c10 0 15 6 12 11s-10 1-12-11z" fill="${c}" stroke="#6b5590" stroke-width="2"/></g><path d="M20 8v17" stroke="#6b5590" stroke-width="3.500" stroke-linecap="round"/></svg></div>`;
   h += ['#ffe9a0', '#ffc2dc'].map(wing).join('') + `<div id="marker"><img src="${art(LEVELS[cur - 1].cells.length - 1)}" alt=""></div>`;
@@ -229,7 +229,11 @@ const COACH = {
   51: 'Welcome to the Frosty Orchard, where the alphabet goes on.',
   75: 'The last level of Frosty Orchard. Finish it to open the next world!',
   76: 'Welcome to the Golden Harvest.',
-  100: 'Level 100, the very last one. Take your time.',
+  100: 'Level 100, the last level of Golden Harvest. Finish it to open the next world!',
+  101: 'Welcome to the Moonlit Grove.',
+  125: 'The last level of Moonlit Grove. Finish it to open the next world!',
+  126: 'Welcome to the Cloud Kingdom, high above the orchards.',
+  150: 'The last level of Cloud Kingdom. Take your time.',
 };
 function coach(text, hold) {
   clearTimeout(coachTimer); const c = $('coach'); if (!text) { c.classList.add('off'); return; }

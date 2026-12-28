@@ -2,7 +2,7 @@
 const Sound = (() => {
   let ctx, sfx, music, duck, voice, lines = null, speaking = null, playing = null, wanted = 'garden';
   const vol = { music: 0.5, sfx: 0.8, voice: 0.9, talk: true, mute: false };
-  const LENGTH = { garden: 48 * 4 * 60 / 114, lagoon: 40 * 4 * 60 / 106, frost: 40 * 4 * 60 / 98, harvest: 48 * 4 * 60 / 116 }, PAD = 0.25; // each file has a quarter second of overlap at both ends
+  const LENGTH = { garden: 48 * 4 * 60 / 114, lagoon: 40 * 4 * 60 / 106, frost: 40 * 4 * 60 / 98, harvest: 48 * 4 * 60 / 116, moonlit: 32 * 4 * 60 / 84, cloud: 40 * 4 * 60 / 108 }, PAD = 0.25; // each file has a quarter second of overlap at both ends
   const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24]; // major pentatonic, for rising combos
 
   /* iPhone: page sound counts as a ringtone, so the silent switch (or another app's sound) can mute all of it.
