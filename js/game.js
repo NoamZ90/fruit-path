@@ -3,21 +3,24 @@
 const $ = id => document.getElementById(id), E = Engine, app = $('app');
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const icon = n => `<svg viewBox="0 0 48 48"><use href="#i-${n}"/></svg>`;
-const art = f => `img/${FRUITS[f].id}.webp`;                       // any fruit of the alphabet
+const artIn = (f, skin) => skin ? `img/skins/${skin}/${FRUITS[f].id}.webp` : `img/${FRUITS[f].id}.webp`, art = f => artIn(f, save.skin);   // any fruit of the alphabet, in the look the player wears
 const src = art, nameOf = f => FRUITS[f].name;
 const wait = s => new Promise(r => setTimeout(r, s * 1000));
-FRUITS.slice(0, 10).forEach((_, f) => { new Image().src = art(f); });
+/* a fruit that has no picture in a collection yet is shown as it always was */
+document.addEventListener('error', e => { const m = e.target.tagName === 'IMG' && /img\/skins\/\w+\/(\w+\.webp)/.exec(e.target.src); if (m) e.target.src = 'img/' + m[1]; }, true);
 
 /* ---------- saved progress ---------- */
 const KEY = 'fruitpath.v1';
 const START_HINTS = 3;                  // given once per player; nothing in the game adds more yet
-const fresh = () => ({ stars: {}, unlocked: 1, hints: START_HINTS, music: 0.5, sfx: 0.8, voice: 0.9, talk: true, mute: false, vib: true, tune: 2 });
+const fresh = () => ({ stars: {}, unlocked: 1, hints: START_HINTS, music: 0.5, sfx: 0.8, voice: 0.9, talk: true, mute: false, vib: true, tune: 2, paid: {}, skins: [], skin: '' });
 let save = fresh();
 try { const had = JSON.parse(localStorage.getItem(KEY) || 'null');
   if (had) { save = Object.assign(fresh(), had); if (!had.tune && save.music < 0.35) save.music = 0.5; }   // first visit since the soundtrack was replaced: make it audible once
 } catch (e) { /* play without saving */ }
 if (Players.cur()) save = Object.assign(fresh(), Players.cur().save);        // a player's own progress; KEY holds only what was played without one
 if (save.tour) Object.assign(save, save.tour); delete save.tour; delete save.toured;   // left over from a removed preview mode
+save = Purse.join(save);
+FRUITS.slice(0, 10).forEach((_, f) => { new Image().src = art(f); });
 const store = () => { if (Players.cur()) return Players.keep(save); try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* storage blocked */ } };
 const worldOf = l => Math.floor((l - 1) / PER_WORLD);                    // level number -> world index
 const firstOf = w => w * PER_WORLD + 1, lastOf = w => (w + 1) * PER_WORLD;
@@ -118,7 +121,7 @@ function roadOf(w) {
 function buildMap() {
   const w = world, W = roadOf(w), el = $('mapWorld'), sc = $('mapScroll'), vw = app.clientWidth * W.zoom, k = vw / 960;
   const done = save.unlocked > lastOf(w), cur = Math.min(save.unlocked, lastOf(w)), ci = cur - firstOf(w), pc = (x, y) => `left:${x / 9.6}%;top:${y / W.h * 100}%`;
-  setMood(w); $('worldName').textContent = W.name; $('worldRange').textContent = `Levels ${firstOf(w)}–${lastOf(w)}`; $('starTotal').textContent = starsIn(w);
+  setMood(w); drawCoins(); $('worldName').textContent = W.name; $('worldRange').textContent = `Levels ${firstOf(w)}–${lastOf(w)}`; $('starTotal').textContent = starsIn(w);
   el.style.cssText = `aspect-ratio:960/${W.h};--nw:${W.node}%;--zoom:${W.zoom}`;
   const upto = W.pts.filter((_, i) => W.len * i / (W.pts.length - 1) <= W.at[ci]).map(p => p.map(v => v.toFixed(1)).join(' ')).join('L');
   let h = W.art.map((a, i) => `<img class="art" src="${a}" alt="" style="top:${i * 100 / W.art.length}%;--sh:${100 / W.art.length}%">`).join('') + `<svg class="trail" viewBox="0 0 960 ${W.h}"><path d="M${upto}" fill="none" stroke="#f6a9bd" stroke-opacity=".6" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/><path id="trailLine" d="M${upto}" fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round" stroke-dasharray="1 38"/></svg>`;
@@ -440,14 +443,15 @@ $('game').addEventListener('keydown', e => {      // keyboard: Enter picks and p
   if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (s && !s.classList.contains('used')) tap({ f: +s.dataset.fruit, tile: -1 }); else if (t) tap({ f: -1, tile: +t.dataset.cell }); }
   if (t && (e.key === 'Backspace' || e.key === 'Delete')) { const f = pos.indexOf(+t.dataset.cell); if (f >= 0) takeBack(f); }
 });
-document.addEventListener('touchmove', e => { if (!e.target.closest('#mapScroll,#players .panel,input')) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', e => { if (!e.target.closest('#mapScroll,#shopList,#pack .panel,#players .panel,input')) e.preventDefault(); }, { passive: false });
 document.addEventListener('contextmenu', e => e.preventDefault());
 
 /* ---------- winning ---------- */
 let earned = 0;
 async function win() {
   busy = true; coach(''); const level = L; earned = E.stars({ ...count, seconds, tiles: n });
-  save.stars[level] = Math.max(save.stars[level] || 0, earned); const first = save.unlocked === level; if (first) save.unlocked = level + 1; store(); pendingHop = first ? 1 : 0;
+  const best = Purse.best(save, level), before = Purse.coins(save); save.stars[level] = Math.max(save.stars[level] || 0, earned); save.paid[level] = Math.max(best, earned);   // only stars above the best ever pay
+  const gain = Purse.coins(save) - before, first = save.unlocked === level; if (first) save.unlocked = level + 1; store(); pendingHop = first ? 1 : 0;
   await wait(0.65);
   for (let f = 0; f < n; f++) {
     if (L !== level || screen !== 'game') return;
@@ -458,6 +462,7 @@ async function win() {
   Sound.win(); FX.confetti(level % PER_WORLD ? 80 : 140); buzz([20, 50, 20, 50, 40]);
   $('winTitle').textContent = ['', 'Path complete!', 'Lovely path!', 'Perfect path!'][earned];
   $('winText').textContent = earned === 3 ? `Level ${level} finished with all three stars.` : earned === 2 ? 'Fewer wrong turns will earn the third star.' : 'You made it through. Replay any time for more stars.';
+  $('winCoins').className = gain ? 'gain' : 'none'; $('winCoins').innerHTML = gain ? `${icon('coin')}<b>+${gain}</b>` : best === 3 ? 'All 300 coins of this level are yours already.' : `Beat your best of ${best} ${best === 1 ? 'star' : 'stars'} for more coins.`; $('winCoins').style.visibility = gain ? 'hidden' : '';
   $('winStars').innerHTML = [0, 1, 2].map(() => `<div>${icon('nostar')}</div>`).join('');
   $('winRow').innerHTML = pos.map((c, f) => `<img src="${src(f)}" alt="" style="width:${Math.min(16, 118 / n)}%">`).join('');
   openOverlay('done'); $('continue').focus({ preventScroll: true });
@@ -467,6 +472,10 @@ async function win() {
     if ($('done').hidden) return; const box = $('winStars').children[i]; if (!box) return; box.insertAdjacentHTML('beforeend', icon('star')); const s = box.lastChild;
     gsap.fromTo(s, { scale: 3.2, rotation: -120, opacity: 0 }, { scale: 1, rotation: 0, opacity: 1, duration: 0.38, ease: 'power3.in' }); await wait(0.36);
     Sound.star(i); buzz(18); const p = local(box); FX.sparkle(p.x, p.y, 14, '#fff27a', 90); gsap.fromTo(box, { scale: 1.25 }, { scale: 1, duration: 0.5, ease: 'elastic.out(1.2,.4)' }); await wait(0.2);
+  }
+  if (gain && !$('done').hidden) {
+    const w = $('winCoins'), n = w.querySelector('b'), o = { v: 0 }; w.style.visibility = ''; gsap.fromTo(w, { scale: 0.3 }, { scale: 1, duration: 0.5, ease: 'back.out(2.4)', clearProps: 'transform' });
+    for (let i = 0; i < gain / COINS_PER_STAR; i++) setTimeout(() => Sound.coin(i), i * 130); gsap.to(o, { v: gain, duration: 0.55, ease: 'power1.out', onUpdate() { n.textContent = '+' + Math.round(o.v); } }); const p = local(w.firstChild); FX.sparkle(p.x, p.y, 12, '#ffe169', 80);
   }
   if (earned === 3) Sound.sparkle();
   if (!$('done').hidden) Sound.say('done' + earned, { delay: earned === 3 ? 0.55 : 0.3, must: true });
@@ -507,6 +516,83 @@ async function worldFinale(w) {
   btn.onclick = () => { btn.onclick = null; Sound.click(); const x = gsap.getById('orbit'); if (x) x.kill(); closeOverlay('worldDone'); if (built) travel(w + 1); else { world = w; show('map'); } };
 }
 
+/* ---------- coins and the fruit shop ---------- */
+const thousands = v => Math.round(v).toLocaleString('en-US');
+let shown = null, coinTween;                                             // the balance as it is on the screen now; it runs towards the real one
+function drawCoins(now) {
+  const to = Purse.coins(save), put = v => { shown = v; document.querySelectorAll('.coins').forEach(b => { b.textContent = thousands(v); }); };
+  if (coinTween) coinTween.kill(); if (shown === null || now || calm || shown === to) return put(to);
+  const o = { v: shown }; coinTween = gsap.to(o, { v: to, duration: Math.min(1.4, 0.6 + Math.abs(to - shown) / 9000), delay: 0.25, ease: 'power2.out', onUpdate: () => put(o.v), onComplete: () => put(to) });
+  document.querySelectorAll('.coinPill svg').forEach(s => gsap.fromTo(s, { rotationY: 0 }, { rotationY: 720, duration: 1, delay: 0.25, ease: 'power2.out', clearProps: 'transform' }));
+}
+/* Every fruit on the screen changes its look at once. The pictures keep their size and place, so the puzzle stays the same. */
+function reskin() {
+  document.querySelectorAll('#app img').forEach(m => { if (m.closest('#shop,#pack,#unlocked')) return; const k = /img\/(?:skins\/\w+\/)?(\w+)\.webp$/.exec(m.src), f = k ? FRUITS.findIndex(F => F.id === k[1]) : -1; if (f >= 0 && !m.src.endsWith('/' + art(f))) m.src = art(f); });
+  if (save.skin) FRUITS.forEach((_, f) => { new Image().src = art(f); });
+}
+const byId = id => FRUITS.findIndex(F => F.id === id), SHOWN = ['strawberry', 'apple', 'pineapple', 'banana', 'grapes', 'watermelon', 'cherry', 'orange', 'kiwi', 'lemon', 'dragonfruit', 'quince'].map(byId);
+const TRIO = { '': [1, 0, 6], summer: [11, 22, 0], chocolate: [1, 18, 2], pixel: [2, 15, 10], gummy: [6, 18, 14], halloween: [15, 0, 11], frozen: [10, 22, 18], golden: [6, 15, 3] };
+const CLASSIC = { id: '', name: 'Classic Fruits', price: 0, blurb: 'The fruits you started with. Always yours.' };
+const packOf = id => SKINS.find(s => s.id === id) || CLASSIC, owned = id => !id || save.skins.includes(id);
+const stateOf = s => save.skin === s.id ? 'on' : owned(s.id) ? 'owned' : Purse.coins(save) >= s.price ? 'can' : 'locked';
+const priceTag = s => `<span class="price">${icon('coin')}${thousands(s.price)}</span>`;
+function drawShop() {
+  const have = Purse.coins(save);
+  $('shopList').innerHTML = [...SKINS, CLASSIC].map(s => {
+    const st = stateOf(s), left = s.price - have, foot = st === 'on' ? '<span class="tag on">Equipped</span>' : st === 'owned' ? '<span class="tag">Owned</span>' : priceTag(s);
+    return `<button class="pack ${s.id || 'classic'} ${st}" data-pack="${s.id}" aria-label="${s.name}, ${{ on: 'equipped', owned: 'owned', can: `${thousands(s.price)} coins, you can buy it`, locked: `${thousands(s.price)} coins, ${thousands(left)} to go` }[st]}">
+      <span class="stage"><i class="awning"></i>${(TRIO[s.id] || TRIO['']).map(f => `<img src="${artIn(f, s.id)}" alt="">`).join('')}${st === 'locked' ? `<span class="lock">${icon('lock')}</span>` : ''}</span>
+      <span class="about"><b>${s.name}</b><span class="blurb">${s.blurb}</span><span class="foot">${foot}${st === 'can' ? '<span class="tag can">You can buy it!</span>' : st === 'locked' ? `<span class="saved"><i style="width:${Math.max(3, have / s.price * 100)}%"></i><em>${thousands(left)} to go</em></span>` : ''}</span></span></button>`;
+  }).join('');
+}
+function openShop() {
+  drawCoins(true); drawShop(); const o = $('shop'); o.hidden = false; $('shopList').scrollTop = 0;
+  gsap.fromTo(o, { yPercent: 100 }, { yPercent: 0, duration: 0.42, ease: 'power3.out', clearProps: 'transform' });
+  if (!calm) gsap.from([...$('shopList').children].slice(0, 4), { y: 70, autoAlpha: 0, duration: 0.5, delay: 0.15, stagger: 0.07, ease: 'back.out(1.5)', clearProps: 'all' });
+}
+const closeShop = () => gsap.to($('shop'), { yPercent: 100, duration: 0.3, ease: 'power2.in', clearProps: 'transform', onComplete() { $('shop').hidden = true; } });
+let packId = '', sureBuy = false;
+function drawPack() {
+  const s = packOf(packId), st = stateOf(s), b = $('packGo'), left = s.price - Purse.coins(save);
+  $('packName').textContent = s.name; $('packBlurb').textContent = s.blurb;
+  b.className = 'btn wide ' + { on: 'lav', owned: 'sage', can: sureBuy ? 'coral' : 'honey', locked: 'lav' }[st]; b.disabled = st === 'locked' || (st === 'on' && !packId);
+  b.innerHTML = { on: packId ? 'Unequip' : 'Equipped', owned: 'Equip', can: sureBuy ? 'Tap again to buy' : `Buy for ${icon('coin')}${thousands(s.price)}`, locked: `${icon('lock')}${thousands(left)} more coins` }[st];
+  $('packNote').textContent = { on: packId ? 'You are wearing this collection.' : 'You are wearing the classic look.', owned: 'Yours for good. Change looks whenever you like.', can: sureBuy ? `You will have ${thousands(-left)} coins left.` : 'One price for every fruit, also those of future worlds.', locked: 'Every new star earns 100 coins.' }[st];
+}
+function openPack(id) {
+  packId = id; sureBuy = false; const hex = `<svg viewBox="0 0 100 114" aria-hidden="true"><path class="side" d="${roundHex(50, 61, 52, 0.2)}"/><path class="face" d="${roundHex(50, 54, 52, 0.2)}"/></svg>`;
+  $('packGrid').className = id || 'classic'; $('packGrid').innerHTML = SHOWN.map(f => `<span>${hex}<img src="${artIn(f, id)}" alt="${FRUITS[f].name}"></span>`).join(''); drawPack(); openOverlay('pack'); $('pack').querySelector('.panel').scrollTop = 0;
+  if (!calm) gsap.from('#packGrid img', { scale: 0, duration: 0.45, delay: 0.12, stagger: 0.03, ease: 'back.out(2)', clearProps: 'transform' });
+}
+function equip(id) {
+  if (!owned(id)) return; save.skin = id; store(); reskin(); drawWho(); drawShop(); Sound.sparkle(); buzz(20);
+}
+$('shopList').addEventListener('click', e => { const c = e.target.closest('.pack'); if (!c) return; Sound.click(); openPack(c.dataset.pack); });
+$('packGo').onclick = () => {
+  const s = packOf(packId), st = stateOf(s);
+  if (st === 'on') { equip(''); drawPack(); return; }
+  if (st === 'owned') { equip(packId); drawPack(); const p = local($('packGrid')); FX.sparkle(p.x, p.y, 26, '#fff6a0', 150); return; }
+  if (st !== 'can') return nudge($('packGo'));
+  if (!sureBuy) { sureBuy = true; Sound.click(); drawPack(); return; }
+  const next = Purse.buy(save, packId); sureBuy = false; if (!next) return drawPack();
+  save = next; store(); Players.confirm(); celebrate(s);
+};
+/* A new collection: the coins leave the purse, then its fruits burst out. */
+async function celebrate(s) {
+  Sound.buy(); buzz([20, 40, 20, 40, 80]); drawCoins(); const from = local($('shop').querySelector('.coinPill svg')), to = local($('packGrid'));
+  if (!calm) for (let i = 0; i < 9; i++) { const c = document.createElement('div'); c.className = 'flyCoin'; c.innerHTML = icon('coin'); $('fxFruit').append(c); gsap.fromTo(c, { x: from.x - 14, y: from.y - 14, scale: 0.6 }, { x: to.x - 14 + (i % 3 - 1) * 60, y: to.y - 14 + (Math.floor(i / 3) - 1) * 50, scale: 1.3, rotation: 200, duration: 0.55, delay: i * 0.05, ease: 'power2.in', onComplete() { FX.sparkle(to.x, to.y, 3, '#ffe169', 90); c.remove(); } }); }
+  await wait(calm ? 0.1 : 0.95); closeOverlay('pack'); drawShop(); const o = $('unlocked'), ring = $('unlockRing');
+  $('unlockName').textContent = s.name; $('unlockStay').textContent = save.skin ? `Keep ${packOf(save.skin).name}` : 'Not now'; o.className = 'overlay world got ' + s.id;
+  const T = TRIO[s.id], out = SHOWN.filter(f => !T.includes(f)).slice(0, 9); ring.innerHTML = out.map(f => `<img src="${artIn(f, s.id)}" alt="">`).join('') + `<img class="hero" src="${artIn(T[1], s.id)}" alt="">`;
+  o.hidden = false; gsap.fromTo(o, { clipPath: 'circle(0% at 50% 36%)' }, { clipPath: 'circle(120% at 50% 36%)', duration: 0.7, ease: 'power2.inOut', clearProps: 'clipPath' }); FX.confetti(160);
+  const R = Math.min(app.clientWidth * 0.36, app.clientHeight * 0.21), wd = Math.min(app.clientWidth * 0.19, 84);
+  ring.querySelectorAll('img:not(.hero)').forEach((m, i) => { const a = i / out.length * Math.PI * 2 - Math.PI / 2; m.style.width = wd + 'px'; gsap.fromTo(m, { x: -wd / 2, y: -wd / 2, scale: 0, rotation: -120 }, { x: Math.cos(a) * R - wd / 2, y: Math.sin(a) * R - wd / 2, scale: 1, rotation: 0, duration: 1, delay: 0.45 + i * 0.04, ease: 'elastic.out(1,.6)' }); });
+  gsap.fromTo(ring.querySelector('.hero'), { xPercent: -50, yPercent: -50, scale: 0 }, { scale: 1, duration: 0.9, delay: 0.35, ease: 'elastic.out(1.1,.5)' });
+  gsap.from(o.querySelectorAll('.worldText>*'), { scale: 0, duration: 0.6, delay: 0.8, stagger: 0.12, ease: 'back.out(1.8)', clearProps: 'transform' }); setTimeout(() => { if (!o.hidden) { Sound.say('wow', { must: true }); FX.confetti(90); } }, 1400);
+}
+$('unlockWear').onclick = () => { closeOverlay('unlocked'); equip(packId); };
+$('unlockStay').onclick = () => { Sound.click(); closeOverlay('unlocked'); };
+
 /* ---------- settings ---------- */
 const SLIDERS = [['volMusic', 'music'], ['volSfx', 'sfx'], ['volVoice', 'voice']];
 function syncSettings() { SLIDERS.forEach(([i, k]) => { $(i).value = save[k] * 100; $(i).style.setProperty('--v', save[k] * 100 + '%'); }); $('mute').checked = save.mute; $('talk').checked = save.talk; $('volVoice').disabled = !save.talk; $('vib').checked = save.vib; $('reset').textContent = 'Erase progress'; }
@@ -515,22 +601,22 @@ $('talk').onchange = e => { save.talk = e.target.checked; $('volVoice').disabled
 $('mute').onchange = e => { save.mute = e.target.checked; store(); applySound(); Sound.click(); };
 $('vib').onchange = e => { save.vib = e.target.checked; store(); Sound.click(); buzz(30); };
 $('reset').onclick = e => {
-  Sound.click(); if (e.target.textContent === 'Erase progress') { e.target.textContent = 'Tap again to erase all levels and stars'; return; }
+  Sound.click(); if (e.target.textContent === 'Erase progress') { e.target.textContent = 'Tap again to erase levels and stars. Coins and collections stay.'; return; }
   save.stars = {}; save.unlocked = 1; save.era = (save.era || 0) + 1; world = 0; store();   // the hint counter stays as it is
   closeOverlay('settings'); if (screen === 'menu') return; if (screen === 'map') buildMap(); else show('map');
 };
 document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => {
   const a = b.dataset.act; if (drag) return; Sound.click();
-  if (a === 'settings') { syncSettings(); openOverlay('settings'); } else if (a === 'close') closeOverlay('settings'); else if (a === 'closeWorlds') closeOverlay('worlds'); else if (a === 'closePlayers') { if (face === 'code') $('codeDone').click(); else closeOverlay('players'); }
+  if (a === 'settings') { syncSettings(); openOverlay('settings'); } else if (a === 'close') closeOverlay('settings'); else if (a === 'closeWorlds') closeOverlay('worlds'); else if (a === 'shop') openShop(); else if (a === 'closeShop') closeShop(); else if (a === 'closePack') closeOverlay('pack'); else if (a === 'closePlayers') { if (face === 'code') $('codeDone').click(); else closeOverlay('players'); }
   else { if (screen === 'game') { stopHand(); coach(''); } show(a); }
 }));
-['settings', 'worlds', 'players'].forEach(o => $(o).addEventListener('click', e => { if (e.target === $(o) && !(o === 'players' && face === 'code')) closeOverlay(o); }));
-addEventListener('keydown', e => { if (e.key === 'Escape') ['settings', 'worlds', 'players'].forEach(o => $(o).hidden || closeOverlay(o)); });
+['settings', 'worlds', 'players', 'pack'].forEach(o => $(o).addEventListener('click', e => { if (e.target === $(o) && !(o === 'players' && face === 'code')) closeOverlay(o); }));
+addEventListener('keydown', e => { if (e.key === 'Escape') if (!$('shop').hidden && $('pack').hidden && $('unlocked').hidden) closeShop(); else ['settings', 'worlds', 'players', 'pack'].forEach(o => $(o).hidden || closeOverlay(o)); });
 
 /* ---------- players ---------- */
 const lastWorld = () => Math.min(worldOf(save.unlocked), WORLDS.filter(w => w.road).length - 1);
 const progress = s => { let t = 0; for (const l in s.stars) t += s.stars[l]; return `Level ${Math.min(s.unlocked, LEVELS.length)} · ${t} ${t === 1 ? 'star' : 'stars'}`; };
-function refreshAll() { world = lastWorld(); applySound(); syncSettings(); setMood(world); showHints(); drawWho(); }
+function refreshAll() { save = Purse.join(save); reskin(); drawCoins(true); world = lastWorld(); applySound(); syncSettings(); setMood(world); showHints(); drawWho(); }
 function drawWho() {
   const p = Players.cur(), b = $('who'); b.querySelector('img').src = art(p ? p.fruit % 10 : 0);
   b.querySelector('b').textContent = p ? p.name : 'Log in'; b.querySelector('small').textContent = p ? progress(save) : 'or create a player';
@@ -600,7 +686,7 @@ $('playerForm').onsubmit = async e => {
 };
 Players.on(m => {                                                              // news from another device
   if (!m) { save = fresh(); store(); refreshAll(); if (screen !== 'menu') show('menu'); return; }
-  save = Object.assign(fresh(), m);
+  save = Purse.join(Object.assign(fresh(), m)); reskin(); drawCoins(); if (!$('shop').hidden) drawShop();
   applySound(); showHints(); if (screen === 'map') buildMap(); else if (screen === 'menu') { world = lastWorld(); setMood(world); }
 }, () => { drawWho(); if ($('players').hidden || checking || face === 'code') return; if (face === 'signup' && !$('playerName').value && !$('playerPass').value && !$('playerForm').contains(document.activeElement) && Players.live().length) playersView('login'); else drawPlayers(); });
 drawWho(); Players.connect(); const needs = () => !Players.cur() || !(Players.cur().lock || Players.net); if (needs()) setTimeout(() => { if (needs() && screen === 'menu' && $('players').hidden && $('settings').hidden) openPlayers(); }, 1100);
@@ -618,7 +704,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   const seen = e => !!e && !e.hidden && e.getClientRects().length > 0;
   const swap = back => { if (fresh && !document.hidden && !seen($('game')) && !seen($('done')) && ![...document.querySelectorAll('[role=dialog]')].some(seen) && (back || seen($('play')))) { fresh = false; location.reload(); } };
   sw.addEventListener('controllerchange', () => { if (had) fresh = true; had = true; swap(); });
-  sw.register('sw.js', { updateViaCache: 'none' }).then(r => document.addEventListener('visibilitychange', () => { if (document.hidden) return; r.update().catch(() => {}); swap(true); })).catch(() => {});
+  sw.register('sw.js', { updateViaCache: 'none' }).then(r => r && document.addEventListener('visibilitychange', () => { if (document.hidden) return; r.update().catch(() => {}); swap(true); })).catch(() => {});
   setInterval(swap, 1500, false);
 }
 self.FruitPath = { hints: () => save.hints, world: () => world, spots: w => roadOf(w).spots, state: () => ({ L, pos: pos && pos.slice(), count, seconds, screen, busy, earned }), tiles: () => tiles, slots: () => slots };

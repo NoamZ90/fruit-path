@@ -132,6 +132,12 @@ const Sound = (() => {
     },
     star(i) { bell(note([7, 12, 16][i]), 0, 0.22, 0.8); noise(0.25, 0.05, 5000, 9000, { q: 2, attack: 0.02 }); tone(note([7, 12, 16][i]) / 2, note([7, 12, 16][i]), 0.1, 0.24); },
     sparkle() { [12, 16, 19, 24, 28, 31, 36].forEach((n, i) => bell(note(n), i * 0.055, 0.075, 0.6)); noise(0.7, 0.045, 5200, 11000, { q: 1.5, attack: 0.15 }); },
+    coin(i = 0) { const f = note(step(i) + 12, 659.25); tone(f, f, 0.07, 0.13, { type: 'square' }); tone(f * 1.335, f * 1.335, 0.34, 0.12, { type: 'square', at: 0.07 }); bell(f * 2, 0.07, 0.05, 0.4); },
+    buy() {                                             // a till: the drawer, the bell, then a rising run of coins
+      noise(0.09, 0.3, 900, 2600, { q: 0.9, attack: 0.002 }); tone(180, 120, 0.12, 0.3, { type: 'triangle' });
+      bell(note(24), 0.12, 0.2, 1); bell(note(28), 0.2, 0.16, 1.1); [0, 4, 7, 12, 16, 19, 24].forEach((n, i) => bell(note(n + 12), 0.36 + i * 0.07, 0.1, 0.6));
+      [0, 4, 7, 12].forEach(n => tone(note(n), note(n), 1.3, 0.08, { type: 'triangle', at: 0.86, attack: 0.02 })); noise(0.8, 0.05, 5200, 11000, { q: 1.5, at: 0.7, attack: 0.15 });
+    },
     world() {
       noise(1.7, 0.1, 300, 7000, { q: 1.2, attack: 1 });
       [0, 7, 12, 16, 19, 24, 28, 31, 36, 40].forEach((n, i) => bell(note(n, 392), 0.2 + i * 0.13, 0.11, 1.2));

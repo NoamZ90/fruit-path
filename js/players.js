@@ -12,7 +12,8 @@ const Players = (() => {
   const sorted = o => o && typeof o === 'object' ? Object.keys(o).sort().reduce((r, k) => (r[k] = sorted(o[k]), r), {}) : o;
   const same = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
   /* Two copies of one player: best stars, furthest level, fewest hints left. After "Erase progress" (a higher era) the erased copy wins. */
-  function merge(a, b, bNewer) {
+  const merge = (a, b, bNewer) => Purse.join(blend(a, b, bNewer), b, a);      // coins and collections follow the player whatever happens to the levels
+  function blend(a, b, bNewer) {
     const ea = a.era || 0, eb = b.era || 0; if (ea !== eb) return ea > eb ? a : b;
     const out = bNewer ? { ...a, ...b } : { ...b, ...a }; out.stars = { ...a.stars };
     for (const l in b.stars) out.stars[l] = Math.max(out.stars[l] || 0, b.stars[l]);
@@ -99,6 +100,8 @@ const Players = (() => {
       if (net) { const code = await Online.signup(name, pass, fruit, plain(save)); try { arrive(await Online.login(name, pass)); } catch (e) { /* the player exists; the code must still be shown */ } return { code }; }
       const lock = await lockOf(pass), p = { id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), name, fruit, save: plain(save), lock, at: Date.now() }; list.push(p); cur = p.id; write(); push(p, 0); return p; },
     async remove(id) { if (net) { await Online.remove(); clearTimeout(sendT); list = list.filter(p => p.id !== id); cur = null; dirty = false; write(); return; } const p = get(id); if (!p) return; p.gone = true; p.at = Date.now(); if (cur === id) cur = null; write(); push(p, 0); },
+    /* after a purchase: send it now and read back what the server accepted */
+    async confirm() { if (net && get(cur)) { await upload(); await sync(); } },
     keep(save) { const p = get(cur), s = plain(save); if (!p || same(s, p.save)) return; p.save = s; p.at = Date.now(); write(); push(p); },
   };
 })();

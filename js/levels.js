@@ -3,7 +3,8 @@
    one complete solution, and the game validates a board again before it opens it.
    cells: axial hex coordinates [q,r]; solution[f]: the cell of fruit f; fixed: the clue fruits.
    Fruit f is always FRUITS[f], in every world: a board with 14 tiles uses the first 14 fruits, Apple to Nectarine.
-   Add new fruits only at the end of the list, and never change or reorder the ones already there. */
+   Add new fruits only at the end of the list, and never change or reorder the ones already there; then run tools/skins.py, which gives
+   them the look of every collection. After adding levels, raise game_rules.levels in the database, or their stars earn no coins. */
 const FRUITS = [
   { id: 'apple', name: 'Apple', juice: '#f0566a' },
   { id: 'banana', name: 'Banana', juice: '#ffd95e' },
