@@ -95,7 +95,7 @@ button.ribbon{height:50px;font-size:18px;align-content:center;gap:2px}button.rib
 .path .casing{stroke:#dd8ba4;stroke-width:.24;stroke-linecap:round}.path .core{stroke:#fbc3d2;stroke-width:.17;stroke-linecap:round}.path .flow{stroke:#fff;stroke-width:.06;stroke-linecap:round;stroke-dasharray:.02 .22;animation:flow .9s linear infinite}@keyframes flow{to{stroke-dashoffset:-.240}}
 .tile{position:absolute;display:block;padding:0;touch-action:none}
 .tile svg.hex{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.tile .side{fill:#a792da;stroke:#8b75c2;stroke-width:3}.tile .face{fill:url(#g-face);transition:transform .12s}.tile .well{fill:url(#g-empty);transition:transform .12s}.tile .lip{fill:none;stroke:#a48dd9;stroke-width:3;opacity:.6;transition:transform .12s}.tile .shine{fill:none;stroke:#fff;stroke-width:4;stroke-linecap:round;opacity:.95;transition:transform .12s}
+.tile .side{fill:var(--sd);stroke:var(--ss);stroke-width:3}.tile .face{fill:url(#g-face);transition:transform .12s}.tile .well{fill:url(#g-empty);transition:transform .12s}.tile .lip{fill:none;stroke:var(--sd);stroke-width:3;opacity:.6;transition:transform .12s}.tile .shine{fill:none;stroke:#fff;stroke-width:4;stroke-linecap:round;opacity:.95;transition:transform .12s}
 .tile.full .side{fill:#efbd94;stroke:#cf956a}.tile.full .face{fill:url(#g-full)}.tile.full .well,.tile.full .lip{opacity:0}
 .tile.fixed .side{fill:#e6b765;stroke:#c08f3e}.tile.fixed .face{fill:url(#g-fixed)}
 .tile.over .face,.tile.over .well,.tile.over .lip,.tile.over .shine{transform:translateY(5px)}.tile.over .well{fill:#fff}.tile.over .side{stroke:#fff}
@@ -174,3 +174,11 @@ button.ribbon{height:50px;font-size:18px;align-content:center;gap:2px}button.rib
 #codeCard p{font-size:16px;line-height:1.400;color:#5b4a78}#codeText{display:block;margin:14px 0 2px;padding:14px 6px;border-radius:18px;background:#fff;box-shadow:inset 0 0 0 3px var(--lav-b);font:700 clamp(17px,5.300vw,22px)/1.300 ui-monospace,Menlo,Consolas,monospace;color:#3f2f5e;user-select:all;-webkit-user-select:all}
 #playerCode{width:100%;height:52px;padding:0 14px;border:3px solid var(--lav-b);border-radius:18px;background:#fff;font:700 17px/1 ui-monospace,Menlo,Consolas,monospace;color:#3f2f5e;text-transform:uppercase;user-select:text;-webkit-user-select:text}#playerCode:focus{outline:none;border-color:#8262bd}#playerCode::placeholder{color:#75668f}
 #playerForm .link{display:block;margin-left:auto;margin-right:auto}
+
+/* every world has tiles of its own pastel colour: lavender, mint, rose, sky */
+:root{--we:#bca6ea;--wf:#d8c9f8;--fe:#f8f3ff;--ff:#dccff7;--sd:#a792da;--ss:#8b75c2}
+:root[data-w="1"]{--we:#8edccb;--wf:#c0f2e6;--fe:#f0fffb;--ff:#c2efe4;--sd:#74c6b4;--ss:#4c9f8e}
+:root[data-w="2"]{--we:#f3a9c8;--wf:#fcd3e4;--fe:#fff3f8;--ff:#fbd1e3;--sd:#e095b6;--ss:#b96d90}
+:root[data-w="3"]{--we:#9cc4f0;--wf:#cbe3fb;--fe:#f2f8ff;--ff:#cadffa;--sd:#84acdc;--ss:#5b86ba}
+:root[data-w="2"] .petal{width:8px;height:8px;border-radius:50%;background:radial-gradient(#fff,#e6f5ffcc)}:root[data-w="3"] .petal{background:linear-gradient(120deg,#ffc14d,#ee6a2c)}
+#tray.eight{gap:2px .4%;padding:8px 5px 5px}#tray.eight .slot{width:12%}#tray.eight .pic{width:min(100%,44px)}#tray.eight .nm{font-size:clamp(8px,2.200vw,10.5px)}

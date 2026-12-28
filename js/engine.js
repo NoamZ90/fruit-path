@@ -82,11 +82,8 @@
   }
 
   /* Score: one star for finishing; small slips never cost a star. */
-  function stars({ hints, undos, restarts, seconds, tiles }) {
-    let cost = hints + undos * 0.25 + restarts * 0.5;
-    if (seconds <= tiles * 6) cost -= 0.5;
-    return cost <= 1 ? 3 : cost <= 3 ? 2 : 1;
-  }
+  /* Stars depend on one thing: how many times the player had to take back a wrong turn. */
+  function stars({ wrong }) { return wrong <= 2 ? 3 : wrong <= 6 ? 2 : 1; }
 
   const api = { neighbours, solve, validate, canPlace, legalMoves, unsupported, removeFruit, stars };
   if (typeof module !== 'undefined') module.exports = api; else root.Engine = api;

@@ -25,7 +25,7 @@ const worldOpen = w => save.unlocked >= firstOf(w);                      // open
 const worldBuilt = w => w < WORLDS.length && !!WORLDS[w].road;
 const starsIn = w => { let t = 0; for (let l = firstOf(w); l <= lastOf(w); l++) t += save.stars[l] || 0; return t; };
 let world = Math.min(worldOf(save.unlocked), WORLDS.filter(w => w.road).length - 1);   // the world on the map now
-const setMood = w => { Sound.track(WORLDS[w].music); $('game').querySelector('.sky').style.backgroundImage = `url(${WORLDS[w].scene})`; };
+const setMood = w => { document.documentElement.dataset.w = w; Sound.track(WORLDS[w].music); $('game').querySelector('.sky').style.backgroundImage = `url(${WORLDS[w].scene})`; };
 const applySound = () => { Sound.set({ music: save.music, sfx: save.sfx, voice: save.voice, talk: save.talk, mute: save.mute }); $('muteBtn').classList.toggle('muted', save.mute); $('muteBtn').setAttribute('aria-label', save.mute ? 'Sound is off' : 'Sound is on'); };
 
 /* ---------- vibration: the standard call, or the switch-control tick on iPhones that offer it ---------- */
@@ -130,7 +130,7 @@ function buildMap() {
     h += `<button class="node ${open ? FAMILY[Math.floor(i / 5)] : 'locked'}${l === cur && !done ? ' now' : ''}" data-level="${l}" style="${pc(x, y)}" aria-label="Level ${l}${open ? `, ${st} of 3 stars` : ', locked'}"><div class="disc">${open ? `<span>${l}</span>` : icon('lock')}</div>${open && st ? `<div class="st">${[0, 1, 2].map(j => icon(j < st ? 'star' : 'nostar')).join('')}</div>` : ''}</button>`;
   });
   const nx = WORLDS[w + 1], ready = done && worldBuilt(w + 1);
-  h += `<div class="gate" style="${pc(...W.exit)}">${ready ? `<button class="btn sage" data-world="${w + 1}">${nx.name}</button>` : `<div class="sign">${nx ? nx.name : 'Next world'}<small>${done ? 'Growing soon' : `Finish level ${lastOf(w)}`}</small></div>`}</div>`;
+  h += `<div class="gate" style="${pc(...W.exit)}">${ready ? `<button class="btn sage" data-world="${w + 1}">${nx.name}</button>` : `<div class="sign">${nx ? nx.name : 'Harvest Gate'}<small>${done ? nx ? 'Growing soon' : 'You did it all!' : `Finish level ${lastOf(w)}`}</small></div>`}</div>`;
   h += `<div class="gate" style="${pc(...W.entry)}">${w ? `<button class="btn lav" data-world="${w - 1}">${WORLDS[w - 1].name}</button>` : `<div class="sign">${W.name}<small>Levels ${firstOf(w)}–${lastOf(w)}</small></div>`}</div>`;
   const wing = c => `<div class="fly"><svg viewBox="0 0 40 32"><g class="w"><path d="M20 16C10-2 0 2 2 11s12 9 18 5zM20 16c-10 0-15 6-12 11s10 1 12-11zM20 16C30-2 40 2 38 11s-12 9-18 5zM20 16c10 0 15 6 12 11s-10 1-12-11z" fill="${c}" stroke="#6b5590" stroke-width="2"/></g><path d="M20 8v17" stroke="#6b5590" stroke-width="3.500" stroke-linecap="round"/></svg></div>`;
   h += ['#ffe9a0', '#ffc2dc', '#c4ecff', '#ffd3a3'].map(wing).join('') + `<div id="marker"><img src="${art(LEVELS[cur - 1].cells.length - 1)}" alt=""></div>`;
@@ -183,7 +183,7 @@ if (!calm) { const p = document.createElement('div'); p.className = 'petals'; p.
 function local(el) { const a = app.getBoundingClientRect(), r = el.getBoundingClientRect(); return { x: r.left - a.left + r.width / 2, y: r.top - a.top + r.height / 2, w: r.width }; }
 
 /* ---------- puzzle ---------- */
-let L = 0, lv, adj, n, pos, history, count, combo, streak, owed, seconds, busy = false, pieces, tiles, slots, W1, selected = -1, hinted = null, handTween, coachTimer;
+let L = 0, lv, adj, n, pos, history, count, combo, streak, owed, backing, seconds, busy = false, pieces, tiles, slots, W1, selected = -1, hinted = null, handTween, coachTimer;
 const COACH = {
   2: 'Every fruit touches the one before it and the one after it.',
   3: 'A tile can look right and still block the path. Drag a fruit back to the tray to take it off.',
@@ -193,7 +193,11 @@ const COACH = {
   12: 'A tile with only two free neighbours is a tunnel. The path must run through it.',
   20: 'Five levels to the edge of the garden.',
   25: 'The last level of Fruit Garden. Finish it to open the next world!',
-  50: 'The last level of Sunset Island. Take your time.',
+  50: 'The last level of Sunset Island. Finish it to open the next world!',
+  51: 'Welcome to the Frosty Orchard, where the alphabet goes on.',
+  75: 'The last level of Frosty Orchard. Finish it to open the next world!',
+  76: 'Welcome to the Golden Harvest.',
+  100: 'Level 100, the very last one. Take your time.',
 };
 function coach(text, hold) {
   clearTimeout(coachTimer); const c = $('coach'); if (!text) { c.classList.add('off'); return; }
@@ -204,7 +208,7 @@ function startLevel(l) {
   const def = LEVELS[l - 1], check = E.validate(def);
   if (!check.ok) { console.error('Level ' + l, check.errors); return; }     // an unsolvable board is never shown
   L = l; lv = def; n = def.cells.length; world = worldOf(l); setMood(world); adj = E.neighbours(def.cells); $('levelName').textContent = 'Level ' + l;
-  Sound.hush(); unshout(); count = { hints: 0, undos: 0, restarts: 0 }; seconds = 0; $('game').hidden = false;
+  Sound.hush(); unshout(); count = { hints: 0, wrong: 0 }; backing = false; seconds = 0; $('game').hidden = false;
   resetBoard(); show('game', () => { layout(); enter(); });
   layout();
 }
@@ -220,7 +224,7 @@ function resetBoard() {
   });
   const p = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); p.setAttribute('class', 'path'); B.append(p);
   for (let f = 0; f < n; f++) if (pos[f] >= 0) addPiece(f);
-  $('tray').className = n > 12 ? 'seven' : n > 10 ? 'six' : '';
+  $('tray').className = n > 21 ? 'seven eight' : n > 12 ? 'seven' : n > 10 ? 'six' : '';
   $('tray').innerHTML = pos.map((c, f) => `<div class="slot" role="button" tabindex="0" data-fruit="${f}" aria-label="${nameOf(f)}"><span class="pic"><img class="sil" src="${src(f)}" alt=""><img class="full" src="${src(f)}" alt=""></span><span class="nm">${nameOf(f)}</span></div>`).join('');
   slots = [...$('tray').children]; refresh();
 }
@@ -317,16 +321,17 @@ function praise(group) {
 }
 function unshout() { clearTimeout(shoutTimer); gsap.killTweensOf('#shout'); $('shout').style.visibility = 'hidden'; }
 
-/* Announcer in play. He cheers a run of moves that follow the rules. Whether they are the right ones he never tells: his silence would be a hint. */
+/* Announcer in play. He only praises fruits that stand on their right tiles. */
 function cheer(f) {
-  lastDrop = f;
+  lastDrop = f; backing = false;
+  if (pos[f] !== lv.solution[f]) { streak = 0; owed = null; return; }
   streak++; if (pos.filter(c => c < 0).length < 2) return;                     // the finish is about to speak for itself
   const a = lv.fixed.filter(x => x < f).pop(), b = lv.fixed.find(x => x > f);   // did this fruit close a long gap between two clues?
-  if (a !== undefined && b !== undefined && b - a > 3 && pos.slice(a, b + 1).every(c => c >= 0)) praise('section');
+  if (a !== undefined && b !== undefined && b - a > 3 && pos.slice(a, b + 1).every((c, i) => c === lv.solution[a + i])) praise('section');
   else if (streak === 3) owed = 'good';
   else if (streak === 6) owed = 'great';
   else if (streak >= 10 && streak % 4 === 2) owed = 'wow';
-  if (owed && praise(owed)) owed = null;                     // still talking? the praise waits for the next move
+  if (owed && praise(owed)) owed = null;                     // still talking? the praise waits for the next right move
 }
 function illegal(f, c, base) {
   combo = streak = 0; owed = null; Sound.error(); buzz([25, 40, 25]);
@@ -343,22 +348,25 @@ function fly(f, a, b, reveal) {
   const m = new Image(); m.src = src(f); m.alt = ''; $('fxFruit').append(m); reveal.style.opacity = 0; const w = b.w * 0.96; m.style.width = w + 'px';
   gsap.fromTo(m, { x: a.x - w / 2, y: a.y - w / 2, scale: a.w / w }, { x: b.x - w / 2, y: b.y - w / 2, scale: 1, duration: 0.32, ease: 'power2.inOut', onComplete() { m.remove(); reveal.style.opacity = ''; gsap.fromTo(reveal, { scale: 1.2 }, { scale: 1, duration: 0.4, ease: 'elastic.out(1,.4)', clearProps: 'scale' }); } });
 }
+/* A wrong turn counts once, when fruits that stood on wrong tiles are taken back. Taking a long wrong path apart fruit by fruit is still one,
+   and neither a refused move nor taking back a fruit that was right costs anything. */
+function wrongTurn(gone) { if (!backing && gone.some(f => pos[f] !== lv.solution[f])) { count.wrong++; backing = true; } }
 /* takes fruit f off the board, together with every fruit that depended on it */
 function takeBack(f, from) {
   const r = E.removeFruit(pos, lv.fixed, f); if (!r.removed.length) return;
-  snapshot(); count.undos++; combo = streak = 0; owed = null; hinted = null; r.removed.forEach((x, i) => sendHome(x, i ? null : from)); pos = r.pos; refresh(); Sound.undo();
+  snapshot(); wrongTurn(r.removed); combo = streak = 0; owed = null; hinted = null; r.removed.forEach((x, i) => sendHome(x, i ? null : from)); pos = r.pos; refresh(); Sound.undo();
   if (r.removed.length > 1) coach(`${r.removed.slice(1).map(nameOf).join(', ')} lost the link to a clue and went back too.`, 4); else coach('');
   if (L === 1) setTimeout(lesson, 600);
 }
 $('undo').onclick = () => {
-  if (busy || drag || !history.length) return; const to = history.pop(); count.undos++; combo = streak = 0; owed = null; selected = -1; hinted = null;
+  if (busy || drag || !history.length) return; const to = history.pop(); wrongTurn(pos.map((c, f) => c >= 0 && to[f] !== c ? f : -1).filter(f => f >= 0)); combo = streak = 0; owed = null; selected = -1; hinted = null;
   for (let f = 0; f < n; f++) if (pos[f] !== to[f] && pos[f] >= 0) sendHome(f);
   const back = []; for (let f = 0; f < n; f++) if (pos[f] !== to[f] && to[f] >= 0) back.push(f);
   pos = to; back.forEach(f => { const p = addPiece(f); gsap.from(p, { scale: 0, duration: 0.4, ease: 'back.out(2)', clearProps: 'transform' }); });
   refresh(); Sound.undo(); coach(''); if (L === 1) setTimeout(lesson, 600);
 };
 $('restart').onclick = () => {
-  if (busy || drag) return; Sound.undo(); if (history.length) count.restarts++; coach(''); resetBoard(); layout();
+  if (busy || drag) return; Sound.undo(); wrongTurn(pos.map((c, f) => c >= 0 ? f : -1).filter(f => f >= 0)); coach(''); resetBoard(); layout();
   gsap.from(pieces.filter(Boolean), { scale: 0, duration: 0.45, stagger: 0.05, ease: 'back.out(2)', clearProps: 'transform' }); if (L === 1) setTimeout(lesson, 500);
 };
 function showHints() { $('hintLeft').textContent = save.hints; $('hint').classList.toggle('empty', !save.hints); $('hint').setAttribute('aria-label', `Hint, ${save.hints} left`); }
@@ -449,7 +457,7 @@ async function win() {
   await wait(0.45); if (L !== level || screen !== 'game') return;
   Sound.win(); FX.confetti(level % PER_WORLD ? 80 : 140); buzz([20, 50, 20, 50, 40]);
   $('winTitle').textContent = ['', 'Path complete!', 'Lovely path!', 'Perfect path!'][earned];
-  $('winText').textContent = earned === 3 ? `Level ${level} finished with all three stars.` : earned === 2 ? 'Fewer hints and undos will earn the third star.' : 'You made it through. Replay any time for more stars.';
+  $('winText').textContent = earned === 3 ? `Level ${level} finished with all three stars.` : earned === 2 ? 'Fewer wrong turns will earn the third star.' : 'You made it through. Replay any time for more stars.';
   $('winStars').innerHTML = [0, 1, 2].map(() => `<div>${icon('nostar')}</div>`).join('');
   $('winRow').innerHTML = pos.map((c, f) => `<img src="${src(f)}" alt="" style="width:${Math.min(16, 118 / n)}%">`).join('');
   openOverlay('done'); $('continue').focus({ preventScroll: true });
@@ -475,7 +483,7 @@ async function worldFinale(w) {
   btn.textContent = built ? `Enter ${nx.name}` : 'Back to map'; btn.style.visibility = 'hidden';
   o.innerHTML = icon('star') + [...Array(many)].map((_, f) => `<img src="${art(f)}" alt="">`).join('');
   $('worldDone').hidden = false; gsap.fromTo('#worldDone', { clipPath: 'circle(0% at 50% 34%)' }, { clipPath: 'circle(120% at 50% 34%)', duration: 1.1, ease: 'power2.inOut', clearProps: 'clipPath' });
-  Sound.world(); buzz([30, 60, 30, 60, 90]); const wd = Math.min(app.clientWidth * (many > 10 ? 0.125 : 0.17), 88), r = Math.min(app.clientWidth * 0.4, app.clientHeight * 0.255), s = { a: 0, k: 0 };
+  Sound.world(); buzz([30, 60, 30, 60, 90]); const wd = Math.min(app.clientWidth * (many > 10 ? Math.min(0.125, 2.25 / many) : 0.17), 88), r = Math.min(app.clientWidth * 0.4, app.clientHeight * 0.255), s = { a: 0, k: 0 };
   const put = () => o.querySelectorAll('img').forEach((m, i) => { const a = s.a + i / many * Math.PI * 2 - Math.PI / 2; m.style.width = wd + 'px'; m.style.transform = `translate(${Math.cos(a) * r * s.k - wd / 2}px,${Math.sin(a) * r * s.k - wd / 2}px) scale(${0.3 + 0.7 * s.k})`; }); put();
   gsap.to(s, { k: 1, duration: 1.6, delay: 0.5, ease: 'elastic.out(1,.6)', onUpdate: put });
   if (!calm) gsap.to(s, { a: Math.PI * 2, duration: 26, ease: 'none', repeat: -1, onUpdate: put, id: 'orbit' });
