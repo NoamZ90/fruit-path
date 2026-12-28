@@ -120,7 +120,8 @@
       <div class="ribbon"><span>Fruit Shop</span></div>
       <div class="coinPill"><svg><use href="#i-coin"/></svg><b class="coins">0</b></div>
     </header>
-    <div id="shopList"></div>
+    <div class="tabs" role="tablist"><button role="tab" id="tabAll" aria-controls="shopList">Shop</button><button role="tab" id="tabMine" aria-controls="shopList">Owned<b id="mineCount">1</b></button></div>
+    <div id="shopList" role="tabpanel"></div>
   </div>
   <div id="pack" class="overlay" role="dialog" aria-modal="true" aria-labelledby="packName" hidden>
     <div class="panel">

@@ -539,8 +539,16 @@ const CLASSIC = { id: '', name: 'Classic Fruits', price: 0, blurb: 'The fruits y
 const packOf = id => SKINS.find(s => s.id === id) || CLASSIC, owned = id => !id || save.skins.includes(id);
 const stateOf = s => save.skin === s.id ? 'on' : owned(s.id) ? 'owned' : Purse.coins(save) >= s.price ? 'can' : 'locked';
 const priceTag = s => `<span class="price">${icon('coin')}${thousands(s.price)}</span>`;
+/* Two shelves: everything there is, and the locker with the looks the player has. In the locker one tap puts a look on. */
+let locker = false;
 function drawShop() {
-  const have = Purse.coins(save);
+  const have = Purse.coins(save), mine = [CLASSIC, ...SKINS.filter(s => owned(s.id))];
+  $('tabAll').setAttribute('aria-selected', !locker); $('tabMine').setAttribute('aria-selected', locker); $('mineCount').textContent = mine.length; $('shopList').classList.toggle('mine', locker);
+  if (locker) {
+    $('shopList').innerHTML = mine.map(s => { const on = save.skin === s.id; return `<button class="pack ${s.id || 'classic'} ${on ? 'on' : 'owned'}" data-wear="${s.id}" aria-pressed="${on}" aria-label="${s.name}${on ? ', equipped' : ', tap to equip'}"><span class="stage"><i class="awning"></i>${(TRIO[s.id] || TRIO['']).map(f => `<img src="${artIn(f, s.id)}" alt="">`).join('')}</span><span class="about"><b>${s.name.replace(' Fruits', '')}</b><span class="tag ${on ? 'on' : ''}">${on ? 'Equipped' : 'Equip'}</span></span></button>`; }).join('')
+      + (mine.length < 2 ? '<p class="none">Collections you buy in the shop wait for you here.</p>' : '');
+    return;
+  }
   $('shopList').innerHTML = [...SKINS.filter(s => !s.off || owned(s.id)), CLASSIC].map(s => {
     const st = stateOf(s), left = s.price - have, foot = st === 'on' ? '<span class="tag on">Equipped</span>' : st === 'owned' ? '<span class="tag">Owned</span>' : priceTag(s);
     return `<button class="pack ${s.id || 'classic'} ${st}" data-pack="${s.id}" aria-label="${s.name}, ${{ on: 'equipped', owned: 'owned', can: `${thousands(s.price)} coins, you can buy it`, locked: `${thousands(s.price)} coins, ${thousands(left)} to go` }[st]}">
@@ -548,7 +556,9 @@ function drawShop() {
       <span class="about"><b>${s.name}</b><span class="blurb">${s.blurb}</span><span class="foot">${foot}${st === 'can' ? '<span class="tag can">You can buy it!</span>' : st === 'locked' ? `<span class="saved"><i style="width:${Math.max(3, have / s.price * 100)}%"></i><em>${thousands(left)} to go</em></span>` : ''}</span></span></button>`;
   }).join('');
 }
+['tabAll', 'tabMine'].forEach((t, i) => { $(t).onclick = () => { if (locker === !!i) return; locker = !!i; Sound.click(); drawShop(); $('shopList').scrollTop = 0; if (!calm) gsap.from($('shopList').children, { scale: 0.9, autoAlpha: 0, duration: 0.3, stagger: 0.03, ease: 'back.out(1.6)', clearProps: 'all' }); }; });
 function openShop() {
+  locker = false;
   drawCoins(true); drawShop(); const o = $('shop'); o.hidden = false; $('shopList').scrollTop = 0;
   gsap.fromTo(o, { yPercent: 100 }, { yPercent: 0, duration: 0.42, ease: 'power3.out', clearProps: 'transform' });
   if (!calm) gsap.from([...$('shopList').children].slice(0, 4), { y: 70, autoAlpha: 0, duration: 0.5, delay: 0.15, stagger: 0.07, ease: 'back.out(1.5)', clearProps: 'all' });
@@ -570,7 +580,9 @@ function openPack(id) {
 function equip(id) {
   if (!owned(id)) return; save.skin = id; store(); reskin(); drawWho(); drawShop(); Sound.sparkle(); buzz(20);
 }
-$('shopList').addEventListener('click', e => { const c = e.target.closest('.pack'); if (!c) return; Sound.click(); openPack(c.dataset.pack); });
+$('shopList').addEventListener('click', e => { const c = e.target.closest('.pack'); if (!c) return;
+  if (c.dataset.wear !== undefined) { const id = c.dataset.wear; if (id === save.skin) return Sound.click(); equip(id); const n = $('shopList').querySelector('.pack.on'), p = local(n); FX.sparkle(p.x, p.y, 18, '#fff6a0', 110); gsap.fromTo(n, { scale: 0.93 }, { scale: 1, duration: 0.5, ease: 'elastic.out(1.2,.5)', clearProps: 'transform' }); return; }
+  Sound.click(); openPack(c.dataset.pack); });
 $('packGo').onclick = () => {
   const s = packOf(packId), st = stateOf(s);
   if (st === 'on') { equip(''); drawPack(); return; }
