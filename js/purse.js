@@ -2,14 +2,15 @@
      paid  = the best stars ever reached on each level (100 coins a star, once in a lifetime; "Erase progress" keeps it)
      skins = the collections bought
    so replaying, reloading or a second phone cannot make coins. The server applies the same rules to every save (settle_purse).
+   off = resting: not in the shop for now, but whoever bought it keeps it.
    A new collection: add it here, in that function, and in tools/skins.py. New levels: raise game_rules.levels in the database. */
 const COINS_PER_STAR = 100;
 const SKINS = [
   { id: 'summer', name: 'Summer Fruits', price: 8000, blurb: 'Sunglasses on, straw hats out. Every fruit is on holiday.' },
-  { id: 'chocolate', name: 'Chocolate Fruits', price: 10000, blurb: 'Dipped in glossy dark, milk and white chocolate, with sprinkles.' },
+  { id: 'chocolate', name: 'Chocolate Fruits', price: 10000, blurb: 'Half fresh fruit, half thick glossy chocolate.' },
   { id: 'pixel', name: 'Pixel Fruits', price: 14000, blurb: 'Straight out of an 8-bit arcade, one square at a time.' },
-  { id: 'gummy', name: 'Gummy Fruits', price: 18000, blurb: 'Soft, shiny and see-through. Please do not chew the tiles.' },
-  { id: 'halloween', name: 'Halloween Fruits', price: 24000, blurb: 'Witch hats, bats and pumpkins under a purple moon.' },
+  { id: 'gummy', name: 'Gummy Fruits', price: 18000, blurb: 'Squishy, juicy jelly sweets with light shining through.' },
+  { id: 'halloween', name: 'Halloween Fruits', price: 24000, off: true, blurb: 'Witch hats, bats and pumpkins under a purple moon.' },
   { id: 'frozen', name: 'Frozen Fruits', price: 30000, blurb: 'Snow on top, ice all the way through, and a cold blue glow.' },
   { id: 'golden', name: 'Golden Fruits', price: 40000, blurb: 'Solid gold, polished and sparkling. The rarest fruits there are.' },
 ];
@@ -30,7 +31,7 @@ const Purse = (() => {
   }
   const coins = s => total(paid(s)) * COINS_PER_STAR - arr(s.skins).reduce((a, id) => a + (priceOf(id) || 0), 0);
   /* The save after buying, or null when it is owned already or there are not enough coins. */
-  const buy = (s, id) => { const c = priceOf(id); return !c || arr(s.skins).includes(id) || coins(s) < c ? null : { ...s, paid: paid(s), skins: [...arr(s.skins), id] }; };
+  const buy = (s, id) => { const c = priceOf(id); return !c || SKINS.find(k => k.id === id).off || arr(s.skins).includes(id) || coins(s) < c ? null : { ...s, paid: paid(s), skins: [...arr(s.skins), id] }; };
   return { join, coins, buy, best: (s, l) => paid(s)[l] || 0 };
 })();
 if (typeof module !== 'undefined') module.exports = { Purse, SKINS };

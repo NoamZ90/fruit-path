@@ -538,7 +538,7 @@ const stateOf = s => save.skin === s.id ? 'on' : owned(s.id) ? 'owned' : Purse.c
 const priceTag = s => `<span class="price">${icon('coin')}${thousands(s.price)}</span>`;
 function drawShop() {
   const have = Purse.coins(save);
-  $('shopList').innerHTML = [...SKINS, CLASSIC].map(s => {
+  $('shopList').innerHTML = [...SKINS.filter(s => !s.off || owned(s.id)), CLASSIC].map(s => {
     const st = stateOf(s), left = s.price - have, foot = st === 'on' ? '<span class="tag on">Equipped</span>' : st === 'owned' ? '<span class="tag">Owned</span>' : priceTag(s);
     return `<button class="pack ${s.id || 'classic'} ${st}" data-pack="${s.id}" aria-label="${s.name}, ${{ on: 'equipped', owned: 'owned', can: `${thousands(s.price)} coins, you can buy it`, locked: `${thousands(s.price)} coins, ${thousands(left)} to go` }[st]}">
       <span class="stage"><i class="awning"></i>${(TRIO[s.id] || TRIO['']).map(f => `<img src="${artIn(f, s.id)}" alt="">`).join('')}${st === 'locked' ? `<span class="lock">${icon('lock')}</span>` : ''}</span>

@@ -78,33 +78,20 @@ def halloween(id):
 HAT={'pineapple':(205,250,24),'banana':(215,250,26),'cherry':(165,335,12),'raspberry':(250,130,14),'strawberry':(215,190,18),'dragonfruit':(200,225,22),'elderberry':(250,235,14),'indianfig':(250,170,10),'zucchini':(210,300,30),'ximenia':(215,330,10),'grapes':(215,190,18),'quince':(225,260,18),'fig':(180,240,20),'jackfruit':(230,220,24)}
 HATW={'pineapple':230,'cherry':250,'ximenia':230,'raspberry':250,'zucchini':250,'banana':270}
 
-def chocolate(id):
-    f=Fruit(id);f.x,f.y,f.r=CHOC.get(id,(f.x,f.y,f.r));r=f.r;kind=f.i%3;R=np.random.RandomState(f.seed)
-    low=f.y+r*.02;x0=np.arange(N);edge=low+14*np.sin(x0/47+f.seed)+8*np.sin(x0/21+f.seed*2)
-    drip=np.zeros(N);x=f.x-r*1.6
-    while x<f.x+r*1.6:
-        w=R.uniform(17,30);l=R.uniform(20,r*.62);drip=np.maximum(drip,l*np.sqrt(clip(1-((x0-x)/w)**2)));x+=w*R.uniform(1.7,2.7)
-    top=f.y-r*TOP.get(id,.93);arc=top+((XX-f.x)/r)**2*r*.16
-    cover=((YY<(edge+drip)[None,:].astype(np.float32))&(YY>arc)).astype(np.float32)*(1-(f.leaf>.45)*(id not in('watermelon','zucchini','kiwi','grapes','honeydew')))
-    cover=(G(cover*f.m,4.5)>.5).astype(np.float32);cover=cv2.morphologyEx(cover,cv2.MORPH_OPEN,cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(19,19)));m=G(cover,1.3)*f.a
-    dc=cv2.distanceTransform((cover>.5).astype(np.uint8),cv2.DIST_L2,5);h=G((np.sqrt(np.minimum(dc,24)/24)*22).astype(np.float32),3)+G(f.L*f.a,7)*30;gx,gy=cv2.Sobel(h,cv2.CV_32F,1,0,ksize=3)/8,cv2.Sobel(h,cv2.CV_32F,0,1,ksize=3)/8
-    light=clip(.52+(-gx*.55-gy*.75)*-.55*-1);form=G(f.L,9);v=clip(.18+.5*light+.34*(form-form[f.m>0].mean())+.12*(1-YY/N)-.30*G(f.line,1.2))
-    pal=[[(0,'#2a0f05'),(.3,'#5a2711'),(.55,'#8a4422'),(.8,'#b9683a'),(1,'#f3c69d')],[(0,'#160703'),(.3,'#33150a'),(.55,'#572a17'),(.8,'#8a4c2e'),(1,'#e6b796')],[(0,'#8a5a2c'),(.3,'#d9b27c'),(.55,'#f6dfb4'),(.8,'#fff3d8'),(1,'#ffffff')]][kind]
-    choc=ramp(v,pal);spec=step(light,.80,.95)*step(dc,3,9)*.8;choc=clip(choc+(G(spec.astype(np.float32),1.6)*.75)[...,None])
-    gl=np.exp(-(((XX-f.x+r*.42)*.8+(YY-f.y+r*.55)*.6)/(r*.30))**2-(((XX-f.x+r*.42)*-.6+(YY-f.y+r*.55)*.8)/(r*.10))**2);choc=clip(choc+(gl*.62)[...,None])
-    c=f.c*(1-.38*G(np.roll(m,9,0),7)*(1-m))[...,None];c=mix(c,choc,m[...,None])
-    ed=clip(G(cover,2.4)-G(cv2.erode(cover,np.ones((7,7))),1.6))*(1-step(dc,2,9))*.55*f.a;c=c*(1-ed[...,None]*.8);cv=canvas(c,f.a)
-    cols=['#ff5d8f','#ffd23f','#4fc3f7','#8be05a','#ffffff','#b98cff'] if kind!=2 else ['#ff4f7d','#22b5c9','#8b5cf0','#ff9330','#5b2c14','#4caf50'];pts=[];ok=(dc>13)
-    for _ in range(4000):
-        px,py=R.uniform(0,N),R.uniform(0,N)
-        if ok[int(py),int(px)] and all((px-q)**2+(py-w)**2>37**2 for q,w in pts): pts.append((px,py))
-        if len(pts)>=26: break
-    for j,(px,py) in enumerate(pts):
-        an=R.uniform(0,3.14);d=(math.cos(an)*9,math.sin(an)*9);t=clip(((XX-px)*d[0]+(YY-py)*d[1])/81/2+.5)
-        dist=np.hypot(XX-(px-d[0]+2*d[0]*t),YY-(py-d[1]+2*d[1]*t));cv=over(cv,np.zeros(3),clip(8.6-dist)*.45);cv=over(cv,hexc(cols[j%6]),clip(6.4-dist));cv=over(cv,np.ones(3),clip(2.2-np.hypot(XX-px+2,YY-py+3))*.8)
-    return cv
-TOP={'pineapple':1.0,'strawberry':1.05,'banana':1.35,'elderberry':.8,'dragonfruit':.8,'quince':1.42,'lemon':1.2,'mango':1.12,'indianfig':1.15,'honeydew':1.1,'orange':1.1,'nectarine':1.2,'jackfruit':1.2,'tangerine':1.1,'fig':1.25,'yuzu':1.05,'apple':1.0,'ugli':1.1,'victoriaplum':1.0,'grapes':.55}
-CHOC={'raspberry':(300,300,290),'watermelon':(250,250,235),'zucchini':(255,320,185),'kiwi':(235,235,205),'ximenia':(280,360,190),'cherry':(300,415,275),'grapes':(280,290,230),'victoriaplum':(220,330,215)}
+def chocolate(id):                       # dipped: the lower half of the fruit, in the same drawn style as the fruit itself
+    f=Fruit(id);R=np.random.RandomState(f.seed);tilt=.16*(1 if f.i%2 else -1);q=YY+(XX-300)*tilt;x0=XX/ N*6.283
+    q=q+13*np.sin(x0*1.6+f.seed)+7*np.sin(x0*3.3+f.seed*2)                       # a soft wavy edge
+    v=np.sort(q[f.m>0]);cut=v[int(len(v)*.5)];cover=((q>cut)&(f.m>0)).astype(np.float32);cover=(G(cover,5)>.5).astype(np.float32)*f.m
+    m=G(cover,1.1)*f.a;dc=cv2.distanceTransform(((q>cut).astype(np.uint8)),cv2.DIST_L2,5)
+    form=G(f.L*f.a,6)/np.maximum(G(f.a,6),1e-3);ref=np.percentile(form[cover>0],[8,50,92]);t=clip((form-ref[0])/max(ref[2]-ref[0],.16))
+    side=clip(.5+((XX-f.x)*-.5+(YY-f.y)*-.75)/(f.r*2.3));tone=t*.42+side*.58
+    c0,c1,c2,c3=[hexc(h) for h in('#4a2210','#70391b','#8f5230','#ad6c42')]
+    choc=mix(c0,c1,step(tone,.27,.31)[...,None]);choc=mix(choc,c2,step(tone,.44,.48)[...,None]);choc=mix(choc,c3,step(tone,.70,.75)[...,None])       # flat tones, as in the drawing
+    choc=mix(choc,hexc('#260f06'),clip(f.line*(.62+.33*step(f.d,12,5)))[...,None])
+    lip=step(dc,4,6)*step(dc,17,14);choc=mix(choc,hexc('#a96a42'),(lip*.85*(1-f.line))[...,None])                                                   # the thick rolled edge of the coat
+    edge=step(np.abs(dc-1.5),4.2,2.6)*(dc>0)*f.a;c=f.c*(1-.30*G(np.roll(m,-9,0),5)*(1-m))[...,None];c=mix(c,choc,m[...,None]);c=mix(c,hexc('#2b1208'),(edge*.95)[...,None])
+    ang=np.degrees(np.arctan2(YY-f.y,f.x-XX));far=np.hypot(XX-f.x,YY-f.y)/f.r;gl=(id not in('elderberry','jackfruit'))*step(f.d,17,19)*step(f.d,33,31)*step(dc,24,27)*(far<1.25)*(far>.5)*(XX<f.x)*(step(ang,-30,-26)*step(ang,34,30)+step(ang,41,44)*step(ang,53,50))
+    return over(canvas(c,f.a),hexc('#e9b78f'),clip(G((gl*cover).astype(np.float32),1.1)*.85))
 
 def pixel(id):
     f=Fruit(id);K=30;im=np.dstack([f.c*f.a[...,None],f.a]);s=cv2.resize(im,(K,K),interpolation=cv2.INTER_AREA);a=s[...,3]>.45;c=clip(s[...,:3]/np.maximum(s[...,3:],1e-3))
@@ -119,16 +106,24 @@ def pixel(id):
         if 0<=u<K and 0<=v<K and inner[v,u]: d[v,u]=1
     out[1:-1,1:-1,:3]=d*a[...,None];out[1:-1,1:-1,3]=a;out[ring]=[*hexc('#2b1233'),1];return np.kron(out,np.ones((N//(K+2)+1,)*2+(1,)))[:N//(K+2)*(K+2)+(K+2)]
 
-def gummy(id):
-    f=Fruit(id);w=f.a*(1-clip(f.line*1.4))+1e-3;blur=lambda s:np.dstack([G(f.c[...,k]*w,s) for k in range(3)])/G(w.astype(np.float32),s)[...,None]
-    col=blur(9)*.62+blur(3.2)*.38;hsv=cv2.cvtColor(clip(col).astype(np.float32),cv2.COLOR_RGB2HSV);hsv[...,1]=clip(hsv[...,1]*1.25+.10*(hsv[...,1]>.12));hsv[...,2]=clip(hsv[...,2]*.86+.24);col=cv2.cvtColor(hsv,cv2.COLOR_HSV2RGB)
-    a=step(G(f.a,5),.36,.60);d=cv2.distanceTransform((a>.5).astype(np.uint8),cv2.DIST_L2,5);groove=G(f.line*step(d,6,16),3.4);h=G((np.sqrt(np.minimum(d,58)/58)*62).astype(np.float32),6)-groove*17
-    gx,gy=cv2.Sobel(h,cv2.CV_32F,1,0,ksize=3)/8,cv2.Sobel(h,cv2.CV_32F,0,1,ksize=3)/8;z=1/np.sqrt(gx*gx+gy*gy+.6);nx,ny,nz=-gx*z,-gy*z,z*.77
-    lit=clip((-nx*.5-ny*.65)*1+nz*0);deep=clip(nx*.5+ny*.7);edge=step(d,20,0)
-    c=col*(.80+.10*nz)[...,None];c=c*(1-.34*groove)[...,None];c=c*(1-.30*lit*edge)[...,None];c=clip(c+deep[...,None]*(col*.62+.20)*1.15)          # light collects on the far side, as it does inside a jelly
-    c=c*(1-.30*step(d,7,0))[...,None];spec=step(clip(-nx*.52-ny*.66+nz*.54),.955,.992)*step(d,5,13);c=clip(c+(G(spec.astype(np.float32),1.5)*.92)[...,None])
-    gl=np.exp(-((((XX-f.x+f.r*.40)*.80-(YY-f.y+f.r*.56)*.6)/(f.r*.27))**2+(((XX-f.x+f.r*.40)*.6+(YY-f.y+f.r*.56)*.8)/(f.r*.075))**2)**2);c=clip(c+(gl*.80*a)[...,None])
-    b=noise(f.seed,3);bub=step(b,.80,.86)*step(d,18,30);c=clip(c+(bub*.10)[...,None]);return canvas(c,a*(.86+.14*edge))
+def gummy(id):                           # moulded jelly: no ink lines, few flat colours, light glowing through and soft wet highlights
+    f=Fruit(id,.95,-6);flat=cv2.pyrMeanShiftFiltering((f.c*255).astype(np.uint8),14,46)/np.float32(255);ink=clip(f.line*1.6+step(f.L,.20,.10)*(id not in('elderberry',)))
+    w=f.a*(1-ink)+1e-3;bl=lambda im,s_:np.dstack([G((im[...,k]*w).astype(np.float32),s_) for k in range(3)])/G(w.astype(np.float32),s_)[...,None]
+    fine=bl(flat,4.5);wide=bl(flat,17);col=mix(fine,wide,.42);hsv=cv2.cvtColor(clip(col).astype(np.float32),cv2.COLOR_RGB2HSV)
+    hsv[...,1]=clip(hsv[...,1]*1.35+.12*(hsv[...,1]>.10));hsv[...,2]=clip(.50+hsv[...,2]*.50);col=cv2.cvtColor(hsv,cv2.COLOR_HSV2RGB)
+    a=step(G(cv2.dilate(f.a,np.ones((9,9))),8),.40,.56);d=cv2.distanceTransform((a>.5).astype(np.uint8),cv2.DIST_L2,5);dent=G(f.line*step(d,10,24),6);dent=clip(dent*1.5)
+    h=(1-(1-np.minimum(d,46)/46)**2.2)**.5*50;h=G(h.astype(np.float32),7)-dent*20;gx,gy=cv2.Sobel(h,cv2.CV_32F,1,0,ksize=3)/8,cv2.Sobel(h,cv2.CV_32F,0,1,ksize=3)/8;z=1/np.sqrt(gx*gx+gy*gy+.42);nx,ny,nz=-gx*z,-gy*z,z*.65
+    dark=col**1.9*.82;lite=clip(col*.62+.42);far=clip(nx*.55+ny*.83);near=clip(-nx*.55-ny*.83)
+    c=mix(col,dark,(near*.62)[...,None]);c=mix(c,lite,clip(far*1.15)[...,None])                                              # a jelly is dark where light enters and bright where it leaves
+    core=np.exp(-(((XX-f.x-f.r*.18)/(f.r*.85))**2+((YY-f.y-f.r*.30)/(f.r*.70))**2)*1.3);c=mix(c,lite,(core*.38*step(d,8,40))[...,None])
+    c=mix(c,dark,(step(d,9,0)*.55)[...,None]);c=mix(c,dark,(dent*.34)[...,None])
+    s1=step(near*.80+nz*.62,.955,.995)*step(d,6,14);s2=step(far,.80,.90)*step(d,5,9)*step(d,17,12);c=clip(c+(G(s1.astype(np.float32),2.2)*.95)[...,None]);c=mix(c,np.ones(3,np.float32),(G(s2.astype(np.float32),2)*.5)[...,None])
+    u=(XX-f.x+f.r*.36)*.80-(YY-f.y+f.r*.52)*.6;t=(XX-f.x+f.r*.36)*.6+(YY-f.y+f.r*.52)*.8;gl=step((np.abs(u/(f.r*.30))**2.6+np.abs((t-u*u/(f.r*2.2))/(f.r*.095))**2.6),1.25,.75)*a
+    c=mix(c,np.ones(3,np.float32),(G(gl.astype(np.float32),1.6)*.86)[...,None]);dot=step(np.hypot(XX-f.x-f.r*.10,YY-f.y+f.r*.80),f.r*.075,f.r*.045)*a;c=mix(c,np.ones(3,np.float32),(dot*.8)[...,None])
+    R=np.random.RandomState(f.seed)
+    for _ in range(9):                                                                                                      # small air bubbles
+        an,ra=R.uniform(0,6.3),f.r*R.uniform(.15,.75);bx,by,br=f.x+math.cos(an)*ra,f.y+math.sin(an)*ra,R.uniform(4,8);e=np.hypot(XX-bx,YY-by);c=mix(c,lite,(step(np.abs(e-br),2.2,.8)*.75*(a>.9))[...,None])
+    return canvas(c,a*(.80+.18*step(d,24,0)))
 
 def frozen(id):
     f=Fruit(id,.93,-22);L=clip((f.L-.08)*1.1);ice=ramp(L,[(0,'#123a78'),(.25,'#2f7fc8'),(.5,'#74c4f2'),(.75,'#bfeaff'),(1,'#ffffff')]);hs=cv2.cvtColor(f.c,cv2.COLOR_RGB2HSV);hs[...,1]=clip(hs[...,1]*1.15);c=mix(cv2.cvtColor(hs,cv2.COLOR_HSV2RGB),ice,.30);c=clip(c*.93+.09*hexc('#9fe2ff'))
