@@ -45,11 +45,16 @@ const Sound = (() => {
     loadTrack(); loadVoice();
   }
   /* Loads the wanted track, then fades from the old one. Only one decoded track is kept in memory. */
+  /* The files hold next to nothing above 16 kHz, so decoding at 32 kHz sounds the same and takes a third less memory. */
+  function decode(b) {
+    let c = ctx; try { c = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, 1, 32000); } catch (e) { /* the player's own rate, then */ }
+    return new Promise((ok, no) => c.decodeAudioData(b, ok, no));
+  }
   function loadTrack() {
     if (!ctx || (playing && playing.name === wanted)) return;
     const name = wanted, old = playing, me = playing = { name };
     fetch('audio/' + name + '.mp3').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); })
-      .then(b => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no))).then(buffer => {
+      .then(decode).then(buffer => {
         if (playing !== me) return;
         const t = ctx.currentTime; me.src = ctx.createBufferSource(); me.gain = ctx.createGain(); me.src.buffer = buffer; me.src.loop = true;
         me.src.loopStart = PAD; me.src.loopEnd = PAD + LENGTH[name];
@@ -71,7 +76,7 @@ const Sound = (() => {
   const said = [];
   function loadVoice() {
     if (voiceLoading || typeof VOICE === 'undefined' || !VOICE.file) return; voiceLoading = true;
-    fetch(VOICE.file).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no))).then(b => { lines = b; }).catch(() => { voiceLoading = false; });
+    fetch(VOICE.file).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(decode).then(b => { lines = b; }).catch(() => { voiceLoading = false; });
   }
   /* Speaks a line of the group. In play, a line is skipped when another was just heard; `must` lines wait for their turn. */
   function say(group, { delay = 0.25, must = false } = {}) {
