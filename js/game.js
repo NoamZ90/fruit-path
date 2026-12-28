@@ -17,6 +17,9 @@ let save = fresh();
 try { const had = JSON.parse(localStorage.getItem(KEY) || 'null');
   if (had) { save = Object.assign(fresh(), had); if (!had.tune && save.music < 0.35) save.music = 0.5; }   // first visit since the soundtrack was replaced: make it audible once
 } catch (e) { /* play without saving */ }
+/* What was played on this phone without a player. It stays until a player takes it over; logging in or out never erases it. */
+const guestSave = () => { try { const g = JSON.parse(localStorage.getItem(KEY)); return g && g.stars && g.unlocked >= 1 ? g : null; } catch (e) { return null; } };
+const guestTaken = () => { try { localStorage.setItem(KEY + '.before', localStorage.getItem(KEY)); localStorage.removeItem(KEY); } catch (e) { /* storage blocked */ } };
 if (Players.cur()) save = Object.assign(fresh(), Players.cur().save);        // a player's own progress; KEY holds only what was played without one
 if (save.tour) Object.assign(save, save.tour); delete save.tour; delete save.toured;   // left over from a removed preview mode
 save = Purse.join(save);
@@ -621,7 +624,7 @@ function drawWho() {
   const p = Players.cur(), b = $('who'); b.querySelector('img').src = art(p ? p.fruit % 10 : 0);
   b.querySelector('b').textContent = p ? p.name : 'Log in'; b.querySelector('small').textContent = p ? progress(save) : 'or create a player';
 }
-function pickPlayer(p) { save = Object.assign(fresh(), p.save); refreshAll(); closeOverlay('players'); hello(); }
+function pickPlayer(p, stay) { save = Object.assign(fresh(), p.save); refreshAll(); if (!stay) closeOverlay('players'); hello(); }
 const hello = () => { Sound.sparkle(); gsap.fromTo('#who', { scale: 0.7 }, { scale: 1, duration: 0.7, ease: 'elastic.out(1.1,.5)', clearProps: 'transform' }); };
 /* One panel, four faces: signup, login, protect (a player from before passwords) and me (logged in). */
 let face = 'signup', sureDrop = false, checking = false;
@@ -630,19 +633,30 @@ function drawPlayers() {
   const me = Players.cur(), card = $('playerMe');
   if (me) { card.querySelector('img').src = art(me.fruit % 10); card.querySelector('b').textContent = me.name; card.querySelector('span').textContent = progress(me.save); }
   $('dropMe').textContent = sureDrop ? 'Tap again to delete the player and all progress' : 'Delete this player';
-  $('keptWhere').textContent = ['login', 'recover', 'code'].includes(face) ? '' : Players.net ? face === 'signup' ? 'Pick a nickname, not your full name. You can log in from any phone.' : Players.cloud() ? 'Saved to your account. Log in from any phone.' : 'No connection right now. Your progress is safe on this phone and will be sent later.' : (Players.cloud() ? 'Saved to your Claude account, so it follows you to other devices.' : 'Saved on this device.') + (face === 'me' ? '' : ' A lost password cannot be recovered yet.');
+  $('keptWhere').textContent = ['login', 'recover', 'code', 'join'].includes(face) ? '' : Players.net ? face === 'signup' ? 'Pick a nickname, not your full name. You can log in from any phone.' : Players.cloud() ? 'Saved to your account. Log in from any phone.' : 'No connection right now. Your progress is safe on this phone and will be sent later.' : (Players.cloud() ? 'Saved to your Claude account, so it follows you to other devices.' : 'Saved on this device.') + (face === 'me' ? '' : ' A lost password cannot be recovered yet.');
 }
 function playersView(f) {
   face = f; sureDrop = false; const isNew = f !== 'login';
-  $('playerMe').hidden = f !== 'me'; $('codeCard').hidden = f !== 'code'; $('codeRow').hidden = f !== 'recover'; $('lostPass').hidden = !(Players.net && f === 'login'); $('passLabel').textContent = f === 'recover' ? 'New password' : 'Password'; $('playerForm').hidden = f === 'me' || f === 'code'; $('nameRow').hidden = f === 'protect'; $('fruitRow').hidden = f !== 'signup'; $('otherWay').hidden = f === 'protect';
-  $('playersTitle').textContent = { signup: 'New player', login: 'Welcome back!', protect: 'Set a password', me: 'Your player', recover: 'New password', code: 'Recovery code' }[f];
+  $('playerMe').hidden = f !== 'me'; $('codeCard').hidden = f !== 'code'; $('joinCard').hidden = f !== 'join'; $('codeRow').hidden = f !== 'recover'; $('lostPass').hidden = !(Players.net && f === 'login'); $('passLabel').textContent = f === 'recover' ? 'New password' : 'Password'; $('playerForm').hidden = f === 'me' || f === 'code' || f === 'join'; $('nameRow').hidden = f === 'protect'; $('fruitRow').hidden = f !== 'signup'; $('otherWay').hidden = f === 'protect';
+  $('playersTitle').textContent = { signup: 'New player', login: 'Welcome back!', protect: 'Set a password', me: 'Your player', recover: 'New password', code: 'Recovery code', join: 'Keep these levels?' }[f];
   $('goPlayer').textContent = { signup: 'Create player', login: 'Log in', protect: 'Save password', recover: 'Save and log in' }[f] || ''; $('otherWay').textContent = f === 'login' ? 'Create a new player' : f === 'recover' ? 'Back to log in' : 'I already have a player';
   $('playerPass').value = ''; $('playerPass').placeholder = isNew ? `At least ${MIN_PASS} characters` : ''; $('playerPass').autocomplete = isNew ? 'new-password' : 'current-password'; peek(false);
   $('nameNote').textContent = ''; drawPlayers();
 }
 const peek = on => { $('playerPass').type = on ? 'text' : 'password'; $('showPass').textContent = on ? 'Hide' : 'Show'; $('showPass').setAttribute('aria-pressed', on); };
 function openPlayers() { const me = Players.cur(); playersView(me ? me.lock || Players.net ? 'me' : 'protect' : Players.live().length ? 'login' : 'signup'); openOverlay('players'); }
-function guest() { save = Object.assign(fresh(), { music: save.music, sfx: save.sfx, voice: save.voice, talk: save.talk, mute: save.mute, vib: save.vib }); store(); refreshAll(); }
+function guest() { save = Object.assign(fresh(), guestSave(), { music: save.music, sfx: save.sfx, voice: save.voice, talk: save.talk, mute: save.mute, vib: save.vib }); store(); refreshAll(); }
+/* After a login: levels played on this phone without a player can be added to the player, so that they are never lost. */
+function welcome(p) {
+  const g = guestSave(), more = g && (g.unlocked > p.save.unlocked || Object.keys(g.stars).some(l => g.stars[l] > (p.save.stars[l] || 0)));
+  pickPlayer(p, more); if (!more) return;
+  $('joinText').textContent = `${progress(g)} were played on this phone without a player. Add them to ${p.name}?`; $('joinYes').textContent = `Add to ${p.name}`; playersView('join');
+}
+$('joinYes').onclick = () => {
+  const g = guestSave(), all = { ...save.stars }; if (g) { for (const l in g.stars) all[l] = Math.max(all[l] || 0, g.stars[l]); save = Purse.join({ ...save, stars: all, unlocked: Math.max(save.unlocked, g.unlocked) }, save, g); store(); guestTaken(); }
+  refreshAll(); closeOverlay('players'); hello();
+};
+$('joinNo').onclick = () => { Sound.click(); closeOverlay('players'); };
 let picked = 0;
 FRUITS.slice(0, 10).forEach((F, f) => { const l = document.createElement('label'); l.innerHTML = `<input type="radio" name="fruit" value="${f}" aria-label="${F.name}"${f ? '' : ' checked'}><img src="${art(f)}" alt="">`; l.firstChild.onchange = () => { picked = f; Sound.pop(f % 5); }; $('fruitPick').append(l); });
 $('who').onclick = () => { Sound.click(); openPlayers(); };
@@ -676,8 +690,8 @@ $('playerForm').onsubmit = async e => {
     if (f === 'login') { p = await Players.login(name, pass); if (!p) return no('Wrong name or password.', $('playerPass')); if (typeof p === 'number') return no(`Too many tries. Wait ${p} seconds.`, $('playerPass')); }
     else if (f === 'recover') { const code = await Players.recover(name, $('playerCode').value, pass); try { await Players.login(name, pass); } catch (x) { /* the new code must still be shown */ } p = { code }; }
     else if (f === 'protect') { await Players.protect(pass); p = Players.cur(); }
-    else { store(); p = await Players.create(name, picked, save, pass); try { localStorage.setItem(KEY + '.before', localStorage.getItem(KEY)); localStorage.removeItem(KEY); } catch (x) { /* storage blocked */ } }   // a new player takes over what was played without one
-    document.activeElement.blur(); $('playerName').value = $('playerPass').value = $('playerCode').value = ''; if (p.code) showCode(p.code, () => Players.cur() ? pickPlayer(Players.cur()) : playersView('login')); else pickPlayer(p);
+    else { store(); p = await Players.create(name, picked, save, pass); guestTaken(); }   // a new player takes over what was played without one
+    document.activeElement.blur(); $('playerName').value = $('playerPass').value = $('playerCode').value = ''; if (p.code) showCode(p.code, () => Players.cur() ? welcome(Players.cur()) : playersView('login')); else welcome(p);
   } catch (x) {
     const say = { offline: 'No connection. Check your internet and try again.', name_taken: 'That name is taken. Try another.', bad_name: 'Pick a shorter, simpler name.', weak_password: 'Pick a stronger password.', wrong_code: 'Wrong name or code.', slow_down: 'Too many tries. Wait a while and try again.' };
     no(say[x.code] || (x.status === 429 ? say.slow_down : Players.net ? 'Something went wrong. Try again in a minute.' : 'This browser could not secure the password. Try another browser.'), $(/name/.test(x.code) ? 'playerName' : x.code === 'wrong_code' ? 'playerCode' : 'playerPass'));
@@ -685,7 +699,9 @@ $('playerForm').onsubmit = async e => {
   finally { checking = false; $('goPlayer').disabled = false; }
 };
 Players.on(m => {                                                              // news from another device
-  if (!m) { save = fresh(); store(); refreshAll(); if (screen !== 'menu') show('menu'); return; }
+  if (!m) {                                                                    // the login ran out: nothing is erased, the player only has to log in again
+    guest(); if (screen !== 'menu') show('menu'); $('shop').hidden = true; playersView('login'); $('playerName').value = Players.lapsed(); $('nameNote').textContent = 'Please log in again. Your levels are safe.'; if ($('players').hidden) openOverlay('players'); return;
+  }
   save = Purse.join(Object.assign(fresh(), m)); reskin(); drawCoins(); if (!$('shop').hidden) drawShop();
   applySound(); showHints(); if (screen === 'map') buildMap(); else if (screen === 'menu') { world = lastWorld(); setMood(world); }
 }, () => { drawWho(); if ($('players').hidden || checking || face === 'code') return; if (face === 'signup' && !$('playerName').value && !$('playerPass').value && !$('playerForm').contains(document.activeElement) && Players.live().length) playersView('login'); else drawPlayers(); });

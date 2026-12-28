@@ -44,7 +44,8 @@ const Players = (() => {
     const s = p.save; sending = Online.push(s, last === true).then(() => { cloud = true; if (get(cur) === p && p.save === s) mark(false); else if (get(cur) === p) send(300); }, e => { cloud = false; if (e.code === 'logged_out') ended(); else { clearTimeout(sendT); sendT = setTimeout(upload, 20000); } }).finally(() => { sending = null; onList(); });
     return sending;
   }
-  function ended() { cur = null; write(); onMerge(null); }                      // the login is no longer valid; the copy stays until the next login
+  let lapsed = '';
+  function ended() { lapsed = (get(cur) || {}).name || ''; cur = null; write(); onMerge(null); }   // the login is no longer valid; the copy stays until the next login
   function arrive(r) {                                                         // a player as the server has it, joined with this device's copy
     let p = list.find(x => x.id === r.id); const s = { stars: {}, unlocked: 1, hints: 3, ...r.save };
     if (!p) { p = { id: r.id, save: s, at: 0, dirty: false }; list.push(p); } const before = p.save, m = p.dirty ? merge(before, s, false) : s;
@@ -79,7 +80,7 @@ const Players = (() => {
   }
   addEventListener('visibilitychange', () => document.hidden && flush()); addEventListener('pagehide', flush);
   return {
-    net, live, get, cur: () => get(cur), cloud: () => cloud, connect,
+    net, live, get, lapsed: () => lapsed, cur: () => get(cur), cloud: () => cloud, connect,
     on(m, l) { onMerge = m; onList = l; },
     taken: n => !net && !!named(n),
     /* right name and password -> the player; otherwise null, or the seconds left to wait after five misses */

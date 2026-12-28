@@ -94,17 +94,17 @@ def chocolate(id):                       # dipped: the lower half of the fruit, 
     return over(canvas(c,f.a),hexc('#e9b78f'),clip(G((gl*cover).astype(np.float32),1.1)*.85))
 
 def pixel(id):
-    f=Fruit(id);K=30;im=np.dstack([f.c*f.a[...,None],f.a]);s=cv2.resize(im,(K,K),interpolation=cv2.INTER_AREA);a=s[...,3]>.45;c=clip(s[...,:3]/np.maximum(s[...,3:],1e-3))
+    f=Fruit(id);K=29;im=np.dstack([f.c*f.a[...,None],f.a]);s=cv2.resize(im,(K,K),interpolation=cv2.INTER_AREA);a=s[...,3]>.45;c=clip(s[...,:3]/np.maximum(s[...,3:],1e-3))
     hsv=cv2.cvtColor(c,cv2.COLOR_RGB2HSV);hsv[...,1]=clip(hsv[...,1]*1.22);hsv[...,2]=clip((hsv[...,2]-.04)*1.16);c=cv2.cvtColor(hsv,cv2.COLOR_HSV2RGB)
     px=c[a].astype(np.float32);cv2.setRNGSeed(7);_,lab,cen=cv2.kmeans(px,11,None,(3,60,.001),4,cv2.KMEANS_PP_CENTERS);q=np.zeros_like(c);q[a]=cen[lab.ravel()]
     q=np.round(q*15)/15;inner=cv2.erode(a.astype(np.uint8),np.array([[0,1,0],[1,1,1],[0,1,0]],np.uint8),borderValue=0)>0;edge=a&~inner
-    out=np.zeros((K+2,K+2,4),np.float32);A=np.pad(a,1).astype(np.uint8);ring=(cv2.dilate(A,np.array([[0,1,0],[1,1,1],[0,1,0]],np.uint8))>0)&(A==0)
+    X=np.array([[0,1,0],[1,1,1],[0,1,0]],np.uint8);out=np.zeros((K+4,K+4,4),np.float32);A=np.pad(a,2).astype(np.uint8);A1=cv2.dilate(A,X);ring=(A1>0)&(A==0);white=(cv2.dilate(A1,np.ones((3,3),np.uint8))>0)&(A1==0)
     d=np.where(edge[...,None],q*.62+hexc('#2a1030')*.10,q);l=(d@LUM);yy,xx=np.mgrid[0:K,0:K];x,y,r=f.x/N*K,f.y/N*K,f.r/N*K
     lo=inner&(((xx-x)*.6+(yy-y)*.8)>r*.62);d=np.where((lo&((xx+yy)%2==0))[...,None],d*.80,d)       # classic checker shading on the dark side
     for ox,oy in((0,0),(1,0),(0,1)):
         u,v=int(x-r*.48)+ox,int(y-r*.5)+oy
         if 0<=u<K and 0<=v<K and inner[v,u]: d[v,u]=1
-    out[1:-1,1:-1,:3]=d*a[...,None];out[1:-1,1:-1,3]=a;out[ring]=[*hexc('#2b1233'),1];return np.kron(out,np.ones((N//(K+2)+1,)*2+(1,)))[:N//(K+2)*(K+2)+(K+2)]
+    out[2:-2,2:-2,:3]=d*a[...,None];out[2:-2,2:-2,3]=a;out[ring]=[*hexc('#2b1233'),1];out[white]=1;return out            # ink line, then the white line of old video games
 
 def gummy(id):                           # moulded jelly: no ink lines, few flat colours, light glowing through and soft wet highlights
     f=Fruit(id,.95,-6);flat=cv2.pyrMeanShiftFiltering((f.c*255).astype(np.uint8),14,46)/np.float32(255);ink=clip(f.line*1.6+step(f.L,.20,.10)*(id not in('elderberry',)))
@@ -169,7 +169,7 @@ SKINS=dict(summer=summer,chocolate=chocolate,pixel=pixel,gummy=gummy,halloween=h
 def make(skin,id,out):
     cv=np.clip(SKINS[skin](id),0,1);a=cv[...,3];rgb=np.clip(cv[...,:3]/np.maximum(a,1e-3)[...,None],0,1);im=np.dstack([cv[...,:3],a]).astype(np.float32)
     if skin=='pixel':
-        k=cv.shape[0]//32;s=cv[k//2::k,k//2::k][:32,:32];s=np.kron(s,np.ones((9,9,1)));p=Image.new('RGBA',(300,300));p.paste(Image.fromarray((s*255+.5).astype(np.uint8),'RGBA'),(6,6));p.save(out,lossless=True,quality=100);return
+        s=np.kron(cv,np.ones((9,9,1)));p=Image.new('RGBA',(300,300));p.paste(Image.fromarray((s*255+.5).astype(np.uint8),'RGBA'),(1,1));p.save(out,lossless=True,quality=100);return
     im=cv2.resize(im,(300,300),interpolation=cv2.INTER_AREA);a=im[...,3:];rgb=np.clip(im[...,:3]/np.maximum(a,1e-3),0,1);Image.fromarray((np.dstack([rgb,a])*255+.5).astype(np.uint8),'RGBA').save(out,quality=86,method=6)
 if __name__=='__main__':
     A=sys.argv[1:];fr=A[A.index('--fruit')+1:] if '--fruit' in A else FRUITS;sk=[a for a in(A[:A.index('--fruit')] if '--fruit' in A else A)] or list(SKINS)

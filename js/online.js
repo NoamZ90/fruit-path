@@ -4,7 +4,8 @@ const Online = (() => {
   const URL = 'https://rpavqalhezlftcnnymyl.supabase.co', PUBLIC_KEY = 'sb_publishable_oLhif9yZWIrcLQMnSZ7G9w_DX0eea7k';
   const on = !/(^|\.)(claude\.ai|claudeusercontent\.com|claude\.com)$/.test(location.hostname) && !self.claude && self === top && !/[?&]offline\b/.test(location.search);
   const KEY = 'fruitpath.session';
-  let ses = null; try { ses = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* storage blocked */ }
+  const kept = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } };   // storage may be blocked
+  let ses = kept();
   const keep = s => { ses = s; try { s ? localStorage.setItem(KEY, JSON.stringify(s)) : localStorage.removeItem(KEY); } catch (e) { /* storage blocked */ } };
   const fail = (code, status = 0) => Object.assign(new Error(code), { code, status });
   const tidy = n => n.normalize('NFKC').trim().replace(/\s+/g, ' ');
@@ -20,11 +21,14 @@ const Online = (() => {
   }
   const session = j => ({ token: j.access_token, refresh: j.refresh_token, until: Date.now() + j.expires_in * 1000 - 60000, id: j.user.id });
   let renewing = null;
+  /* Another window of the game may have renewed the login since: always go on with the newest one, or the server would end both. */
+  const newest = () => { const k = kept(), better = !!(k && ses && k.id === ses.id && k.until > ses.until); if (better) ses = k; return better; };
   function token(force) {
+    if (newest()) force = false;
     if (!ses) return Promise.reject(fail('logged_out'));
     if (!force && Date.now() < ses.until) return Promise.resolve(ses.token);
     return renewing = renewing || call('/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: ses.refresh } }).then(j => { keep(session(j)); return ses.token; })
-      .catch(e => { if (e.status >= 400 && e.status < 500 && e.status !== 429) { keep(null); throw fail('logged_out'); } throw e; }).finally(() => { renewing = null; });
+      .catch(e => { if (e.status >= 400 && e.status < 500 && newest()) return ses.token; if ([400, 401, 403].includes(e.status) && /refresh_token|session|user_|bad_jwt|validation/.test(e.code)) { keep(null); throw fail('logged_out'); } throw e; }).finally(() => { renewing = null; });
   }
   async function mine(path, o = {}) { try { return await call(path, { ...o, token: await token() }); } catch (e) { if (e.status !== 401) throw e; return call(path, { ...o, token: await token(true) }); } }
   const row = () => '/rest/v1/players?user_id=eq.' + ses.id, act = (body, token) => call('/functions/v1/account', { body, token });
