@@ -263,7 +263,7 @@ button.ribbon{height:50px;font-size:18px;align-content:center;gap:2px}button.rib
 .mark>i{position:absolute;inset:0;animation:glow 1.1s ease-in-out infinite alternate;will-change:opacity}.mark>i path{fill:var(--k);fill-opacity:.38;stroke:#fff;stroke-width:3}@keyframes glow{from{opacity:0}to{opacity:1}}
 .mark span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}.mark em{position:relative;display:block;width:.6em;margin-top:-.02em}.mark em img{display:block;width:100%;opacity:.78}.mark .tag2{font-size:.2em;left:50%;translate:-50%;bottom:-.45em;width:max-content}
 .mark .n2 em{width:.42em}.mark .n3 em,.mark .n4 em{width:.3em}.mark .n2 .tag2,.mark .n3 .tag2,.mark .n4 .tag2{font-size:.16em}.mark .n2 em+em{margin-left:.02em}
-.mark.now path{stroke-width:9}.mark.now em img{opacity:.85}
+.mark{transition:opacity .35s}.mark.bye{opacity:0}.mark.now path{stroke-width:9}.mark.now em img{opacity:.85}
 .joint,.joint i{position:absolute;width:0;height:0}.joint s{position:absolute;width:.25em;height:.17em;top:-.085em;border:.055em solid var(--k);border-radius:.09em;box-shadow:0 0 0 .022em #fff,inset 0 0 0 .02em #fff,0 .04em .06em #1b0f4a55}.joint s:nth-child(1){left:-.265em}.joint s:nth-child(3){left:.015em}.joint s:nth-child(2){left:-.1em;width:.2em;height:0;top:-.028em;border:0;border-top:.056em solid var(--k);border-radius:.03em;box-shadow:0 0 0 .018em #fff;z-index:1}
 .tie{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.tie path{fill:none;stroke-linecap:round}.tie .edge{stroke:#fff;stroke-width:12}.tie .line{stroke:var(--k);stroke-width:7}.tie .dots{stroke:#fff;stroke-width:3;stroke-dasharray:7 11}
 @media(prefers-reduced-motion:reduce){.mark>i,.slot.call .pic{animation:none}}

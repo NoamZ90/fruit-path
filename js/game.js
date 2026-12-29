@@ -261,7 +261,7 @@ function startLevel(l) {
 }
 function resetBoard() {
   pos = new Array(n).fill(-1); lv.fixed.forEach(f => { pos[f] = lv.solution[f]; });
-  history = []; combo = streak = 0; owed = null; selected = -1; hinted = null; busy = false; stopHand();
+  history = []; combo = streak = 0; owed = null; selected = -1; hinted = null; busy = false; linkSeen = {}; stopHand();
   const B = $('board'); B.innerHTML = ''; tiles = []; pieces = [];
   const order = lv.cells.map((c, i) => i).sort((a, b) => lv.cells[a][1] - lv.cells[b][1]);
   order.forEach(i => {
@@ -323,7 +323,7 @@ const HOW = [null,
     demo: [[1, 0, 0, 'full fixed'], [2, 0, 1, 'aim'], [1.5, 1, -1, 'aim'], [2.5, 1, -1], [3, 0, -1]] }];
 /* level 101 introduces Linked Fruits with the pair of that very level */
 HOW[E.LINKS_FROM] = () => { const [a, b] = lv.links[0], A = nameOf(a), B = nameOf(b); return { title: 'Linked Fruits', go: 'Let me try',
-  steps: [`<b>Same number, same colour.</b> <i>${A}</i> and <i>${B}</i> are a linked pair.`, '<b>They must touch.</b> In the end their tiles share an edge.', '<b>Place one, and tiles glow.</b> The partner may go on any of them. It can wait, but keep one free!'],
+  steps: [`<b>Same number, same colour.</b> <i>${A}</i> and <i>${B}</i> are a linked pair.`, '<b>They must touch.</b> In the end their tiles share an edge.', '<b>Place one, and tiles glow for a moment.</b> The partner may go on any of them. Pick it up to see them again.'],
   demo: [[1.7, 0, -1], [2.7, 0, -1], [2.2, 1, -1], [1.2, 1, -1]], extra: [[1.7, 0], [2.7, 0], [2.2, 1], [1.2, 1]].map(([x, y], i) => `<div class="${i ? 'mark' : 'tied'}" style="--k:${KIN[0]};font-size:19.6cqw;left:${(x + 0.55) / 5.1 * 100}%;top:${11.2 + y * 17}cqw">${i ? markOf([b]) : `${FRAME}<img src="${src(a)}" alt="">${tag(a)}`}</div>`).join('') }; };
 const HEX = `<svg class="hex" viewBox="0 0 100 126"><path class="side" d="${roundHex(50, 67, 55, 0.2)}"/><path class="face" d="${roundHex(50, 57, 55, 0.2)}"/><path class="well" d="${roundHex(50, 57, 43, 0.22)}"/><path class="lip" d="${roundHex(50, 57, 43, 0.22)}"/><path class="shine" d="M12 40 Q12 35 16 32.500 L34 22"/></svg>`;
 function explain() {
@@ -363,15 +363,25 @@ function stopHand() { untie(); if (handTween) handTween.kill(); handTween = null
 
 /* ---------- Linked Fruits (level 101 and up) ----------
    Pairs of fruits that must end on tiles sharing an edge. A pair has a number and a colour of its own, and wears them everywhere: on two frames in
-   the tray, around the first fruit on the board, on every free tile beside it (with a see-through picture of the partner), and on the chain that
+   the tray, around the first fruit on the board, for two seconds on every free tile beside it (with a see-through picture of the partner), and on the chain that
    closes in the end. All of it is drawn from `pos` alone, so Undo, Restart and taking fruits back need nothing special. */
 const KIN = ['#1473e6', '#e3237f', '#0f8a45', '#7c3aed', '#e25a00', '#8a4b2a'], pairOf = f => lv.links.findIndex(p => p.includes(f)), kin = f => KIN[pairOf(f) % KIN.length];
 const tag = (f, done) => mate[f] >= 0 ? `<b class="tag2${done ? ' done' : ''}" style="--k:${kin(f)}">${icon(done ? 'tick' : 'chain')}<u>${pairOf(f) + 1}</u></b>` : '';
 const spotOf = (x, y) => `left:${(x - origin[0]) * W1}px;top:${(y - origin[1] - 0.02) * W1}px`;
 const FRAME = `<svg viewBox="0 0 100 114"><path d="${roundHex(50, 57, 49, 0.2)}"/></svg>`;
 const markOf = (fs, now) => `${FRAME}<i>${FRAME}</i><span class="n${fs.length}">${fs.map(f => `<em><img src="${src(f)}" alt="">${tag(f)}</em>`).join('')}</span>`;
+/* The free tiles beside a waiting fruit are marked for two seconds when it lands (or when the level starts), and once more whenever its partner is picked up. */
+const LINK_SHOW = 2000; let linkSeen = {}, linkTimer = 0;
+function ageLinks() {
+  clearTimeout(linkTimer); if (screen !== 'game' || !Object.values(linkSeen).some(t => t < LINK_SHOW)) return;
+  linkTimer = setTimeout(() => {
+    if (!busy && $('howto').hidden && !document.hidden) { let over = false;
+      for (const k in linkSeen) if (linkSeen[k] < LINK_SHOW && (linkSeen[k] += 100) >= LINK_SHOW) over = true;
+      if (over) { document.querySelectorAll('#linksLow .mark').forEach(m => { if (m.dataset.from.split(' ').every(k => linkSeen[k] >= LINK_SHOW)) m.classList.add('bye'); }); return setTimeout(() => { if (screen === 'game') drawLinks(); }, 380); } }
+    ageLinks(); }, 100);
+}
 function drawLinks() {
-  const box = $('links'), low = $('linksLow'); if (!box || !W1) return; const held = drag && drag.on ? drag.f : selected, marks = {}; let h = '', u = '';
+  const box = $('links'), low = $('linksLow'); if (!box || !W1) return; const held = drag && drag.on ? drag.f : selected, marks = {}, from = {}, seen = {}; let h = '', u = '';
   slots.forEach((s, f) => { if (mate[f] < 0) return; const both = pos[f] >= 0 && pos[mate[f]] >= 0, t = s.querySelector('.tag2');
     s.classList.toggle('paired', both); s.classList.toggle('call', pos[f] < 0 && pos[mate[f]] >= 0); s.classList.toggle('kin', held >= 0 && mate[held] === f && pos[f] < 0);
     if (t.classList.contains('done') !== both) t.outerHTML = tag(f, both); });
@@ -380,11 +390,12 @@ function drawLinks() {
       const [x, y] = centre(pos[a]), [v, w] = centre(pos[b]); h += `<div class="joint" data-pair="${i}" style="--k:${kin(a)};font-size:${W1}px;${spotOf((x + v) / 2, (y + w) / 2)};rotate:${Math.atan2(w - y, v - x)}rad"><i><s></s><s></s><s></s></i></div>`;
     } else if (pos[a] >= 0 || pos[b] >= 0) {
       const f = pos[a] >= 0 ? a : b, at = `style="--k:${kin(f)};font-size:${W1}px;${spotOf(...centre(pos[f]))}"`; u += `<div class="tied" ${at}>${FRAME}</div>`; h += `<div class="tied top" ${at}>${tag(f)}</div>`;
-      adj[pos[f]].forEach(c => { if (!pos.includes(c) && !(hinted && hinted.c === c)) (marks[c] = marks[c] || []).push(mate[f]); });
+      const rest = `${f}@${pos[f]}`, k = held === mate[f] ? rest + '+' : rest; seen[k] = linkSeen[k] || 0; if (k !== rest) seen[rest] = LINK_SHOW;
+      if (seen[k] < LINK_SHOW) adj[pos[f]].forEach(c => { if (!pos.includes(c) && !(hinted && hinted.c === c)) { (marks[c] = marks[c] || []).push(mate[f]); (from[c] = from[c] || []).push(k); } });
     }
   });
-  for (const c in marks) { const m = marks[c], now = m.includes(held); u += `<div class="mark${now ? ' now' : ''}" data-cell="${c}" style="--k:${kin(now ? held : m[0])};font-size:${W1}px;${spotOf(...centre(+c))}">${markOf(m)}</div>`; }
-  box.innerHTML = h; low.innerHTML = u;
+  for (const c in marks) { const m = marks[c], now = m.includes(held); u += `<div class="mark${now ? ' now' : ''}" data-cell="${c}" data-from="${from[c].join(' ')}" style="--k:${kin(now ? held : m[0])};font-size:${W1}px;${spotOf(...centre(+c))}">${markOf(m)}</div>`; }
+  box.innerHTML = h; low.innerHTML = u; linkSeen = seen; ageLinks();
 }
 /* A chain is drawn for a moment from one fruit to its partner: in the tray when a level starts, and from the board to the tray when the first one is placed. */
 function tie(f, a, b, delay = 0) {
@@ -442,7 +453,7 @@ function land(f, from) {
   else if (teaching()) learn(700);
   else if (!E.legalMoves(adj, pos, mate).length) coach('No fruit fits next to the path now. Drag one back to the tray, or tap Undo.');
   else if (closed) coach(`${nameOf(f)} and ${nameOf(m)} are linked!`, 2.5);
-  else if (m >= 0 && L < 104) coach(`Now the ${nameOf(m)} has to touch the ${nameOf(f)}. Keep one of the glowing tiles free for it.`, 7);
+  else if (m >= 0 && L < 104) coach(`Now the ${nameOf(m)} has to touch the ${nameOf(f)}. Keep a tile beside it free.`, 7);
   else coach('');
 }
 /* The spoken word also pops up, tilted, in the emptier top corner of the board. It never takes a touch, and is gone in under three seconds. */
