@@ -18,7 +18,7 @@ try { const had = JSON.parse(localStorage.getItem(KEY) || 'null');
 } catch (e) { /* play without saving */ }
 /* What was played on this phone without a player. It stays until a player takes it over; logging in or out never erases it. */
 const guestSave = () => { try { const g = JSON.parse(localStorage.getItem(KEY)); return g && g.stars && g.unlocked >= 1 ? g : null; } catch (e) { return null; } };
-const guestTaken = () => { try { localStorage.setItem(KEY + '.before', localStorage.getItem(KEY)); localStorage.removeItem(KEY); } catch (e) { /* storage blocked */ } };
+const guestTaken = () => { try { localStorage.setItem(KEY + '.before', localStorage.getItem(KEY)); localStorage.removeItem(KEY); const b = boards(); if (b.guest && Players.cur()) { b[Players.cur().id] = [...(b[Players.cur().id] || []), ...b.guest.filter(g => !(b[Players.cur().id] || []).some(x => x.l === g.l))]; delete b.guest; keepBoards(b); } } catch (e) { /* storage blocked */ } };
 if (Players.cur()) save = Object.assign(fresh(), Players.cur().save);        // a player's own progress; KEY holds only what was played without one
 if (save.tour) Object.assign(save, save.tour); delete save.tour; delete save.toured;   // left over from a removed preview mode
 save = Purse.join(save);
@@ -251,17 +251,35 @@ function coach(text, hold) {
   c.textContent = text; c.classList.remove('off'); gsap.fromTo(c, { scale: 0.9 }, { scale: 1, duration: 0.35, ease: 'back.out(3)' });
   if (hold) coachTimer = setTimeout(() => c.classList.add('off'), hold * 1000);
 }
+/* ---------- unfinished boards ----------
+   A level that is left half-way waits as it was: fruits, wrong turns, the hint that is showing and the last steps for Undo. Kept on this device, for
+   every player apart. Restart, finishing the level or an empty board forget it; so does a level whose board has changed in an update. */
+const BOARDS = 'fruitpath.boards', whose = () => Players.cur() ? Players.cur().id : 'guest';
+const boards = () => { try { const b = JSON.parse(localStorage.getItem(BOARDS)); return b && typeof b === 'object' ? b : {}; } catch (e) { return {}; } };
+const keepBoards = b => { try { localStorage.setItem(BOARDS, JSON.stringify(b)); } catch (e) { /* storage blocked or full */ } };
+const signOf = d => JSON.stringify([d.cells, d.fixed, d.solution]).split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
+function dropBoards(id) { const b = boards(); if (b[id]) { delete b[id]; keepBoards(b); } }
+function keepBoard() {
+  if (!lv || !pos) return; const all = boards(), mine = (all[whose()] || []).filter(x => x.l !== L), on = pos.filter((c, f) => c >= 0 && !lv.fixed.includes(f)).length;
+  if (on && pos.includes(-1)) mine.push({ l: L, sign: signOf(lv), pos, wrong: count.wrong, hints: count.hints, backing, seconds, hinted, history: history.slice(-15) });
+  all[whose()] = mine.slice(-60); if (!mine.length) delete all[whose()]; keepBoards(all);
+}
+function keptBoard(l, d) {
+  const k = (boards()[whose()] || []).find(x => x.l === l), good = p => Array.isArray(p) && p.length === d.cells.length && p.every(c => Number.isInteger(c) && c >= -1 && c < p.length) && d.fixed.every(f => p[f] === d.solution[f]) && new Set(p.filter(c => c >= 0)).size === p.filter(c => c >= 0).length;
+  return k && k.sign === signOf(d) && good(k.pos) && k.pos.includes(-1) ? { ...k, history: (k.history || []).filter(good) } : null;
+}
 function startLevel(l) {
   const def = { ...LEVELS[l - 1], links: E.linksOf(LEVELS[l - 1], l) }, check = E.validate(def);
   if (!check.ok) { console.error('Level ' + l, check.errors); return; }     // an unsolvable board is never shown
   L = l; lv = def; n = def.cells.length; world = worldOf(l); setMood(world); adj = E.neighbours(def.cells); mate = E.partners(n, def.links); $('levelName').textContent = 'Level ' + l;
-  Sound.hush(); unshout(); count = { hints: 0, wrong: 0 }; backing = false; seconds = 0; $('game').hidden = false;
-  resetBoard(); show('game', () => { layout(); enter(); });
+  Sound.hush(); unshout(); const kept = keptBoard(l, def); back = !!kept; count = { hints: kept ? kept.hints || 0 : 0, wrong: kept ? kept.wrong || 0 : 0 }; backing = !!(kept && kept.backing); seconds = kept ? kept.seconds || 0 : 0; $('game').hidden = false;
+  resetBoard(kept); show('game', () => { layout(); enter(); });
   layout();
 }
-function resetBoard() {
-  pos = new Array(n).fill(-1); lv.fixed.forEach(f => { pos[f] = lv.solution[f]; });
-  history = []; combo = streak = 0; owed = null; selected = -1; hinted = null; busy = false; linkSeen = {}; stopHand();
+let back = false;                                                         // this level was left half-way and is open again
+function resetBoard(kept) {
+  pos = new Array(n).fill(-1); lv.fixed.forEach(f => { pos[f] = lv.solution[f]; }); if (kept) pos = kept.pos.slice();
+  history = kept ? kept.history : []; combo = streak = 0; owed = null; selected = -1; hinted = kept && kept.hinted || null; busy = false; linkSeen = {}; stopHand();
   const B = $('board'); B.innerHTML = ''; tiles = []; pieces = [];
   const order = lv.cells.map((c, i) => i).sort((a, b) => lv.cells[a][1] - lv.cells[b][1]);
   order.forEach(i => {
@@ -299,14 +317,15 @@ function refresh() {
   tiles.forEach((t, c) => { const f = pos.indexOf(c); t.className = 'tile' + (f >= 0 ? ' full' : selected >= 0 ? ' pick' : '') + (lv.fixed.includes(f) ? ' fixed' : ''); t.setAttribute('aria-label', f >= 0 ? nameOf(f) + (lv.fixed.includes(f) ? ', clue' : '') : 'Empty tile'); const g = t.querySelector('.ghost'); if (g) g.remove(); });
   pieces.forEach(p => p && p.classList.remove('wrong'));
   slots.forEach((s, f) => { s.classList.toggle('used', pos[f] >= 0); s.classList.toggle('sel', f === selected); s.classList.remove('hinted'); });
-  $('undo').disabled = !history.length; showHints(); drawPath(); drawLinks(); light();
+  $('undo').disabled = !history.length; showHints(); drawPath(); drawLinks(); light(); keepBoard();
 }
 function enter() {
   const all = [...tiles, ...pieces.filter(Boolean)];
   gsap.from(tiles, { scale: 0, duration: 0.45, stagger: 0.03, ease: 'back.out(1.8)', clearProps: 'transform' });
   gsap.from(pieces.filter(Boolean), { scale: 0, y: -40, duration: 0.5, delay: 0.3, stagger: 0.07, ease: 'back.out(2)', clearProps: 'transform' });
   gsap.from(slots, { y: 60, autoAlpha: 0, duration: 0.4, stagger: 0.03, ease: 'back.out(1.6)', clearProps: 'transform,opacity,visibility' });
-  if (HOW[L]) { coach(''); setTimeout(() => { if (screen === 'game' && HOW[L] && $('howto').hidden) explain(); }, 700); } else { coach(tip(L), 9); if (lv.links.length) setTimeout(showPairs, 1100); }
+  if (back) { coach('Your fruits are where you left them.', 4); learn(1200); }
+  else if (HOW[L]) { coach(''); setTimeout(() => { if (screen === 'game' && HOW[L] && $('howto').hidden) explain(); }, 700); } else { coach(tip(L), 9); if (lv.links.length) setTimeout(showPairs, 1100); }
 }
 function tip(l) {                                                         // the first time a fruit appears, it is introduced
   const had = LEVELS[l - 2].cells.length, now = LEVELS[l - 1].cells.length, add = FRUITS.slice(had, now).map(f => f.name);
@@ -520,7 +539,8 @@ $('undo').onclick = () => {
   refresh(); Sound.undo(); coach(''); learn(600);
 };
 $('restart').onclick = () => {
-  if (busy || drag) return; Sound.undo(); wrongTurn(pos.map((c, f) => c >= 0 ? f : -1).filter(f => f >= 0)); coach(''); resetBoard(); layout();
+  if (busy || drag) return; Sound.undo(); count = { hints: 0, wrong: 0 }; backing = false; seconds = 0; back = false; coach(''); resetBoard();      // a clean start: three stars are possible again
+  layout();
   gsap.from(pieces.filter(Boolean), { scale: 0, duration: 0.45, stagger: 0.05, ease: 'back.out(2)', clearProps: 'transform' }); learn(500);
 };
 function showHints() { $('hintLeft').textContent = save.hints; $('hint').classList.toggle('empty', !save.hints); $('hint').setAttribute('aria-label', `Hint, ${save.hints} left`); }
@@ -782,7 +802,7 @@ $('mute').onchange = e => { save.mute = e.target.checked; store(); applySound();
 $('vib').onchange = e => { save.vib = e.target.checked; store(); Sound.click(); buzz(30); };
 $('reset').onclick = e => {
   Sound.click(); if (e.target.textContent === 'Erase progress') { e.target.textContent = 'Tap again to erase levels and stars. Coins and collections stay.'; return; }
-  save.stars = {}; save.unlocked = 1; save.era = (save.era || 0) + 1; world = 0; store();   // the hint counter stays as it is
+  save.stars = {}; save.unlocked = 1; save.era = (save.era || 0) + 1; world = 0; store(); dropBoards(whose());   // the hint counter stays as it is
   closeOverlay('settings'); if (screen === 'menu') return; if (screen === 'map') buildMap(); else show('map');
 };
 document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => {
@@ -865,7 +885,7 @@ $('copyCode').onclick = () => { Sound.click(); Promise.resolve().then(() => navi
 $('codeDone').onclick = () => { Sound.click(); $('codeText').textContent = ''; const f = afterCode; afterCode = null; if (f) f(); };
 $('dropMe').onclick = async () => {
   if (checking) return; Sound.click(); if (Players.net) return playersView('drop'); if (!sureDrop) { sureDrop = true; return drawPlayers(); }
-  checking = true; try { await Players.remove(Players.cur().id); } catch (x) { checking = false; $('keptWhere').textContent = 'Could not delete the player. Check your connection and try again.'; return; } checking = false; guest(); playersView(Players.live().length ? 'login' : 'signup'); };
+  checking = true; const id = whose(); try { await Players.remove(id); dropBoards(id); } catch (x) { checking = false; $('keptWhere').textContent = 'Could not delete the player. Check your connection and try again.'; return; } checking = false; guest(); playersView(Players.live().length ? 'login' : 'signup'); };
 $('playerForm').onsubmit = async e => {
   e.preventDefault(); if (checking) return;
   const name = $('playerName').value.trim().replace(/\s+/g, ' '), pass = $('playerPass').value, f = face;
@@ -874,7 +894,7 @@ $('playerForm').onsubmit = async e => {
   if (f === 'drop') {
     if (!pass) return no('Type your password first.', $('playerPass'));
     checking = true; $('goPlayer').disabled = true; $('nameNote').textContent = ''; let gone = false;
-    try { await Players.remove(Players.cur().id, pass); gone = true; }
+    const id = whose(); try { await Players.remove(id, pass); dropBoards(id); gone = true; }
     catch (x) { no(x.code === 'wrong_password' ? 'Wrong password. Forgot it? Log out and use your recovery code.' : x.status === 429 ? 'Too many tries. Wait a while and try again.' : x.code === 'offline' ? 'No connection. Check your internet and try again.' : 'Something went wrong. Try again in a minute.', $('playerPass')); }
     finally { checking = false; $('goPlayer').disabled = false; }
     if (gone) { document.activeElement.blur(); guest(); playersView(Players.live().length ? 'login' : 'signup'); } return;
