@@ -96,14 +96,14 @@ const Players = (() => {
       cur = null; write(); return true;
     },
     needsMail: () => !!(net && cloud && get(cur) && get(cur).mail === false),   // the server says there is no e-mail
-    async email(m) { await Online.email(m); const p = get(cur); if (p) { p.mail = !!m; write(); } },      // '' takes it back
+    async email(m, pass) { await Online.email(m, pass); const p = get(cur); if (p) { p.mail = !!m; write(); } },      // '' takes it back
     hasMail: () => !!(get(cur) && get(cur).mail),
     recover: (name, code, pass) => Online.recover(name, code, pass),
     async protect(pass) { const p = get(cur); if (!p) return; p.lock = await lockOf(pass); p.at = Date.now(); write(); push(p, 0); },
     async create(name, fruit, save, pass, email) {
       if (net) { const code = await Online.signup(name, pass, fruit, plain(save), email); try { arrive(await Online.login(name, pass)); } catch (e) { /* the player exists; the code must still be shown */ } return { code }; }
       const lock = await lockOf(pass), p = { id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), name, fruit, save: plain(save), lock, at: Date.now() }; list.push(p); cur = p.id; write(); push(p, 0); return p; },
-    async remove(id) { if (net) { await Online.remove(); clearTimeout(sendT); list = list.filter(p => p.id !== id); cur = null; dirty = false; write(); return; } const p = get(id); if (!p) return; p.gone = true; p.at = Date.now(); if (cur === id) cur = null; write(); push(p, 0); },
+    async remove(id, pass) { if (net) { await Online.remove(pass); clearTimeout(sendT); list = list.filter(p => p.id !== id); cur = null; dirty = false; write(); return; } const p = get(id); if (!p) return; p.gone = true; p.at = Date.now(); if (cur === id) cur = null; write(); push(p, 0); },
     /* after a purchase: send it now and read back what the server accepted */
     async confirm() { if (net && get(cur)) { await upload(); await sync(); } },
     keep(save) { const p = get(cur), s = plain(save); if (!p || same(s, p.save)) return; p.save = s; p.at = Date.now(); write(); push(p); },

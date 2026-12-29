@@ -809,15 +809,15 @@ const MIN_PASS = Players.net ? 8 : 6;
 function drawPlayers() {
   const me = Players.cur(), card = $('playerMe');
   if (me) { card.querySelector('img').src = art(me.fruit % 10); card.querySelector('b').textContent = me.name; card.querySelector('span').textContent = progress(me.save); }
-  $('changeMail').textContent = Players.hasMail() ? 'Change e-mail' : 'Add an e-mail'; $('mailSkip').textContent = Players.hasMail() ? 'Remove my e-mail' : 'Not now';
+  $('changeMail').textContent = Players.hasMail() ? 'Change e-mail' : 'Add an e-mail'; $('mailSkip').textContent = face === 'drop' ? 'Keep my player' : Players.hasMail() ? 'Remove my e-mail' : 'Not now';
   $('dropMe').textContent = sureDrop ? 'Tap again to delete the player and all progress' : 'Delete this player';
-  $('keptWhere').textContent = ['login', 'recover', 'code', 'join'].includes(face) ? '' : Players.net ? face === 'mail' ? 'Only used to help you get back in if you forget your password. No ads, and other players never see it.' : face === 'signup' ? 'Pick a nickname, not your full name. The e-mail is only for getting back in if you forget your password.' : Players.cloud() ? 'Saved to your account. Log in from any phone.' : 'No connection right now. Your progress is safe on this phone and will be sent later.' : (Players.cloud() ? 'Saved to your Claude account, so it follows you to other devices.' : 'Saved on this device.') + (face === 'me' ? '' : ' A lost password cannot be recovered yet.');
+  $('keptWhere').textContent = ['login', 'recover', 'code', 'join'].includes(face) ? '' : Players.net ? face === 'mail' ? 'Only used to help you get back in if you forget your password. No ads, and other players never see it.' : face === 'drop' ? 'This deletes the player with all levels, stars, coins and collections. It cannot be undone.' : face === 'signup' ? 'Pick a nickname, not your full name. The e-mail is only for getting back in if you forget your password.' : Players.cloud() ? 'Saved to your account. Log in from any phone.' : 'No connection right now. Your progress is safe on this phone and will be sent later.' : (Players.cloud() ? 'Saved to your Claude account, so it follows you to other devices.' : 'Saved on this device.') + (face === 'me' ? '' : ' A lost password cannot be recovered yet.');
 }
 function playersView(f) {
-  face = f; sureDrop = false; const isNew = f !== 'login';
-  $('playerMe').hidden = f !== 'me'; $('codeCard').hidden = f !== 'code'; $('joinCard').hidden = f !== 'join'; $('codeRow').hidden = f !== 'recover'; $('lostPass').hidden = !(Players.net && f === 'login'); $('passLabel').textContent = f === 'recover' ? 'New password' : 'Password'; $('playerForm').hidden = f === 'me' || f === 'code' || f === 'join'; $('nameRow').hidden = f === 'protect' || f === 'mail'; $('mailRow').hidden = !(Players.net && (f === 'signup' || f === 'mail')); $('passRow').hidden = $('passLabel').hidden = f === 'mail'; $('changeMail').hidden = !Players.net; $('fruitRow').hidden = $('ageRow').hidden = f !== 'signup'; $('mailSkip').hidden = f !== 'mail'; $('otherWay').hidden = f === 'protect' || f === 'mail';
-  $('playersTitle').textContent = { signup: 'New player', login: 'Welcome back!', protect: 'Set a password', me: 'Your player', recover: 'New password', code: 'Recovery code', join: 'Keep these levels?', mail: 'Your e-mail' }[f];
-  $('goPlayer').textContent = { signup: 'Create player', login: 'Log in', protect: 'Save password', recover: 'Save and log in', mail: 'Save e-mail' }[f] || ''; $('otherWay').textContent = f === 'login' ? 'Create a new player' : f === 'recover' ? 'Back to log in' : 'I already have a player';
+  face = f; sureDrop = false; const isNew = !['login', 'mail', 'drop'].includes(f); $('goPlayer').className = `btn wide ${f === 'drop' ? 'coral' : 'sage'}`;
+  $('playerMe').hidden = f !== 'me'; $('codeCard').hidden = f !== 'code'; $('joinCard').hidden = f !== 'join'; $('codeRow').hidden = f !== 'recover'; $('lostPass').hidden = !(Players.net && f === 'login'); $('passLabel').textContent = f === 'recover' ? 'New password' : 'Password'; $('playerForm').hidden = f === 'me' || f === 'code' || f === 'join'; $('nameRow').hidden = f === 'protect' || f === 'mail' || f === 'drop'; $('mailRow').hidden = !(Players.net && (f === 'signup' || f === 'mail')); $('passRow').hidden = $('passLabel').hidden = f === 'mail' && !Players.hasMail(); $('changeMail').hidden = !Players.net; $('fruitRow').hidden = $('ageRow').hidden = f !== 'signup'; $('mailSkip').hidden = f !== 'mail' && f !== 'drop'; $('otherWay').hidden = f === 'protect' || f === 'mail' || f === 'drop';
+  $('playersTitle').textContent = { signup: 'New player', login: 'Welcome back!', protect: 'Set a password', me: 'Your player', recover: 'New password', code: 'Recovery code', join: 'Keep these levels?', mail: 'Your e-mail', drop: 'Delete player?' }[f];
+  $('goPlayer').textContent = { signup: 'Create player', login: 'Log in', protect: 'Save password', recover: 'Save and log in', mail: 'Save e-mail', drop: 'Delete forever' }[f] || ''; $('otherWay').textContent = f === 'login' ? 'Create a new player' : f === 'recover' ? 'Back to log in' : 'I already have a player';
   $('playerPass').value = ''; $('playerPass').placeholder = isNew ? `At least ${MIN_PASS} characters` : ''; $('playerPass').autocomplete = isNew ? 'new-password' : 'current-password'; peek(false);
   $('nameNote').textContent = ''; drawPlayers();
 }
@@ -840,8 +840,8 @@ function askMail(again) {
     mailAsked = true; noMoreAsking(); $('playerMail').value = ''; playersView('mail'); openOverlay('players'); }, 900);
 }
 $('mailSkip').onclick = async () => {
-  Sound.click(); if (!Players.hasMail()) return closeOverlay('players'); if (checking) return; checking = true;
-  try { await Players.email(''); noMoreAsking(); playersView('me'); } catch (x) { $('nameNote').textContent = x.code === 'offline' ? 'No connection. Check your internet and try again.' : 'Something went wrong. Try again in a minute.'; } finally { checking = false; }
+  Sound.click(); if (face === 'drop') return playersView('me'); if (!Players.hasMail()) return closeOverlay('players'); if (checking) return; if (!$('playerPass').value) { $('nameNote').textContent = 'Type your password first.'; return $('playerPass').focus(); } checking = true;
+  try { await Players.email('', $('playerPass').value); noMoreAsking(); playersView('me'); } catch (x) { $('nameNote').textContent = x.code === 'wrong_password' ? 'Wrong password.' : x.status === 429 ? 'Too many tries. Wait a while and try again.' : x.code === 'offline' ? 'No connection. Check your internet and try again.' : 'Something went wrong. Try again in a minute.'; } finally { checking = false; }
 };
 $('changeMail').onclick = () => { Sound.click(); $('playerMail').value = ''; playersView('mail'); };
 $('joinYes').onclick = () => {
@@ -864,18 +864,27 @@ function showCode(code, then) { afterCode = then; $('codeText').textContent = co
 $('copyCode').onclick = () => { Sound.click(); Promise.resolve().then(() => navigator.clipboard.writeText($('codeText').textContent)).then(() => { $('copyCode').textContent = 'Copied'; }, () => { $('copyCode').textContent = 'Press and hold the code to copy'; }); };
 $('codeDone').onclick = () => { Sound.click(); $('codeText').textContent = ''; const f = afterCode; afterCode = null; if (f) f(); };
 $('dropMe').onclick = async () => {
-  if (checking) return; Sound.click(); if (!sureDrop) { sureDrop = true; return drawPlayers(); }
+  if (checking) return; Sound.click(); if (Players.net) return playersView('drop'); if (!sureDrop) { sureDrop = true; return drawPlayers(); }
   checking = true; try { await Players.remove(Players.cur().id); } catch (x) { checking = false; $('keptWhere').textContent = 'Could not delete the player. Check your connection and try again.'; return; } checking = false; guest(); playersView(Players.live().length ? 'login' : 'signup'); };
 $('playerForm').onsubmit = async e => {
   e.preventDefault(); if (checking) return;
   const name = $('playerName').value.trim().replace(/\s+/g, ' '), pass = $('playerPass').value, f = face;
   const mail = $('playerMail').value.trim(), badMail = () => !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail);
   const no = (msg, el) => { $('nameNote').textContent = msg; el.focus(); nudge(el); };
+  if (f === 'drop') {
+    if (!pass) return no('Type your password first.', $('playerPass'));
+    checking = true; $('goPlayer').disabled = true; $('nameNote').textContent = ''; let gone = false;
+    try { await Players.remove(Players.cur().id, pass); gone = true; }
+    catch (x) { no(x.code === 'wrong_password' ? 'Wrong password. Forgot it? Log out and use your recovery code.' : x.status === 429 ? 'Too many tries. Wait a while and try again.' : x.code === 'offline' ? 'No connection. Check your internet and try again.' : 'Something went wrong. Try again in a minute.', $('playerPass')); }
+    finally { checking = false; $('goPlayer').disabled = false; }
+    if (gone) { document.activeElement.blur(); guest(); playersView(Players.live().length ? 'login' : 'signup'); } return;
+  }
   if (f === 'mail') {
     if (badMail()) return no('Type a full e-mail address, like name@example.com.', $('playerMail'));
+    if (Players.hasMail() && !pass) return no('Type your password first.', $('playerPass'));
     checking = true; $('goPlayer').disabled = true; $('nameNote').textContent = '';
-    try { await Players.email(mail); $('playerMail').blur(); $('playerMail').value = ''; closeOverlay('players'); hello(); }
-    catch (x) { no(x.code === 'bad_email' ? 'That address does not look right. Check it.' : x.code === 'offline' ? 'No connection. Check your internet and try again.' : x.status === 429 ? 'Too many tries. Wait a while and try again.' : 'Something went wrong. Try again in a minute.', $('playerMail')); }
+    try { await Players.email(mail, pass); $('playerMail').blur(); $('playerMail').value = ''; closeOverlay('players'); hello(); }
+    catch (x) { if (x.code === 'wrong_password') no('Wrong password.', $('playerPass')); else no(x.code === 'bad_email' ? 'That address does not look right. Check it.' : x.code === 'offline' ? 'No connection. Check your internet and try again.' : x.status === 429 ? 'Too many tries. Wait a while and try again.' : 'Something went wrong. Try again in a minute.', $('playerMail')); }
     finally { checking = false; $('goPlayer').disabled = false; } return;
   }
   if (f !== 'protect' && !name) return no('Type a name first.', $('playerName'));

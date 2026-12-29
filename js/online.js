@@ -15,6 +15,10 @@ const Online = (() => {
     if (!r.ok) throw fail((j && (j.error_code || j.code || j.error)) + '', r.status); return j;
   }
   const session = j => ({ token: j.access_token, refresh: j.refresh_token, until: Date.now() + j.expires_in * 1000 - 60000, id: j.user.id });
+  /* A mark of this phone for every player who has logged in here: wrong guesses made on other phones then cannot lock the player out on this one. */
+  const MARKS = 'fruitpath.devices', markOf = n => n.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+  const marks = () => { try { return JSON.parse(localStorage.getItem(MARKS)) || {}; } catch (e) { return {}; } };
+  const mark = (name, d) => { if (d) try { localStorage.setItem(MARKS, JSON.stringify(Object.fromEntries([...Object.entries(marks()).filter(([k]) => k !== markOf(name)), [markOf(name), d]].slice(-12)))); } catch (e) { /* storage blocked */ } };
   let renewing = null;
   /* Another window of the game may have renewed the login since: always go on with the newest one, or the server would end both. */
   const newest = () => { const k = kept(), better = !!(k && ses && k.id === ses.id && k.until > ses.until); if (better) ses = k; return better; };
@@ -29,13 +33,15 @@ const Online = (() => {
   const row = () => '/rest/v1/players?user_id=eq.' + ses.id, act = (body, token) => call('/functions/v1/account', { body, token });
   return {
     on, id: () => ses && ses.id,
-    async login(name, password) { keep(session(await act({ action: 'login', name, password }))); return this.pull(); },          // the server counts the tries
+    async login(name, password) { const j = await act({ action: 'login', name, password, device: marks()[markOf(name)] }); keep(session(j)); mark(name, j.device); return this.pull(); },          // the server counts the tries
     async signup(name, password, fruit, save, email) { return (await act({ action: 'signup', name, password, fruit, save, email })).code; },
-    async email(email) { await act({ action: 'email', email }, await token()); },
+    async email(email, password) { await act({ action: 'email', email, password }, await token()); },
     async recover(name, code, password) { return (await act({ action: 'recover', name, code, password })).code; },
-    async pull() { const r = await mine(row() + '&select=name,fruit,save,mail_ok', { method: 'GET' }); if (!r || !r.length) throw fail('logged_out'); return { id: ses.id, ...r[0] }; },
+    async pull() { const r = await mine(row() + '&select=name,fruit,save,mail_ok', { method: 'GET' }); if (!r || !r.length) throw fail('logged_out');
+      const name = r[0].name; if (!marks()[markOf(name)]) token().then(t => act({ action: 'device' }, t)).then(j => mark(name, j.device)).catch(() => {});      // logged in before there were marks
+      return { id: ses.id, ...r[0] }; },
     push: (save, keepalive) => mine(row(), { method: 'PATCH', body: { save }, keepalive }),
-    async remove() { await act({ action: 'delete' }, await token()); keep(null); },
+    async remove(password) { await act({ action: 'delete', password }, await token()); keep(null); },
     logout() { const t = ses && ses.token; keep(null); if (t) call('/auth/v1/logout?scope=local', { token: t }).catch(() => {}); },
   };
 })();
