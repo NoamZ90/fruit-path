@@ -271,9 +271,9 @@ button.ribbon{height:50px;font-size:18px;align-content:center;gap:2px}button.rib
 /* a ring of thorns grows around the button */
 .node .hot{position:absolute;left:-33.4%;top:-32%;width:164%;height:164%;max-width:none;pointer-events:none}
 /* Portals. --p is the colour of the portal */
-#beams,#gates{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}#beams{z-index:2}#gates{z-index:3}
-.beam path{fill:none;stroke-linecap:round}.beam .under{stroke:var(--e);stroke-width:.09;opacity:.5}.beam .mid{stroke:var(--p);stroke-width:.078}.beam .lit{stroke:#fff;stroke-width:.012;opacity:.6}.beam .dots{stroke:#fff;stroke-width:.03;stroke-dasharray:.001 .125}
-.beam.on .under{stroke-width:.21;opacity:.7}.beam.on .mid{stroke-width:.185}.beam.on .lit{stroke-width:.03}.beam.on .dots{stroke-width:.065;stroke-dasharray:.001 .24;animation:flow .9s linear 2}
+#gates{position:absolute;left:0;top:0;z-index:3;overflow:visible;pointer-events:none}
+/* both gates of a portal breathe together, every portal in its own time */
+.pgate .halo{animation:halo 2.1s ease-in-out infinite}@keyframes halo{0%,100%{opacity:.72}50%{opacity:1}}.pgate.on .halo{animation-duration:1s}
 #howDemo .ports{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 /* on the board */
 #links,#linksLow{position:absolute;left:0;top:0;z-index:4;pointer-events:none}#linksLow{z-index:1}

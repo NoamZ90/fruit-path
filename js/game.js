@@ -309,7 +309,7 @@ function resetBoard(kept) {
     t.innerHTML = HEX;
     B.append(t); tiles[i] = t;
   });
-  const p = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); p.setAttribute('class', 'path'); B.append(p); B.insertAdjacentHTML('beforeend', '<div id="linksLow"></div><svg id="beams"></svg><svg id="gates"></svg><div id="links"></div>');
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); p.setAttribute('class', 'path'); B.append(p); B.insertAdjacentHTML('beforeend', '<div id="linksLow"></div><svg id="gates"></svg><div id="links"></div>');
   for (let f = 0; f < n; f++) if (pos[f] >= 0) addPiece(f);
   $('tray').className = n > 21 ? 'seven eight' : n > 12 ? 'seven' : n > 10 ? 'six' : '';
   $('tray').innerHTML = pos.map((c, f) => `<div class="slot${mate[f] >= 0 ? ' linked' : ''}" ${mate[f] >= 0 ? `style="${kinOf(f)}"` : ''} role="button" tabindex="0" data-fruit="${f}" aria-label="${nameOf(f)}${mate[f] >= 0 ? ', linked to ' + nameOf(mate[f]) : ''}"><span class="pic"><img class="sil" src="${src(f)}" alt=""><img class="full" src="${src(f)}" alt="">${badge(f)}</span>${tag(f)}<span class="nm">${nameOf(f)}</span></div>`).join('');
@@ -325,7 +325,7 @@ function layout() {
   W1 = Math.floor(Math.min((A.clientWidth - 16) / w, (A.clientHeight - 10) / h, 118)); origin = [(x0 + x1) / 2, (y0 + y1) / 2 + 0.05];
   tiles.forEach((t, i) => { t.style.cssText = `width:${W1}px;height:${W1 * 1.26}px;left:${(P[i][0] - origin[0] - 0.5) * W1}px;top:${(P[i][1] - origin[1] - 0.57) * W1}px`; });
   const s = $('board').querySelector('.path'); s.setAttribute('viewBox', '0 0 1 1'); s.style.cssText = `width:${W1}px;height:${W1}px;left:0;top:0`;
-  ['beams', 'gates'].forEach(i => { $(i).setAttribute('viewBox', '0 0 1 1'); $(i).style.cssText = `width:${W1}px;height:${W1}px`; });
+  $('gates').setAttribute('viewBox', '0 0 1 1'); $('gates').style.cssText = `width:${W1}px;height:${W1}px`;
   pieces.forEach((p, f) => p && setPiece(f)); drawPath(); drawLinks();
 }
 function setPiece(f) { const [x, y] = centre(pos[f]), w = W1 * 0.7, p = pieces[f]; p.style.width = w + 'px'; p.style.fontSize = w * 0.3 + 'px'; p.style.left = (x - origin[0]) * W1 - w / 2 + 'px'; p.style.top = (y - origin[1] - 0.025) * W1 - w / 2 + 'px'; }
@@ -378,8 +378,8 @@ HOW[E.LINKS_FROM] = () => { const [a, b] = lv.links[0], A = nameOf(a), B = nameO
   demo: [[1.7, 0, -1], [2.7, 0, -1], [2.2, 1, -1], [1.2, 1, -1]], extra: [[1.7, 0], [2.7, 0], [2.2, 1], [1.2, 1]].map(([x, y], i) => `<div class="${i ? 'mark' : 'tied'}" style="${kinOf(0, 0)};font-size:19.6cqw;left:${(x + 0.55) / 5.1 * 100}%;top:${11.2 + y * 17}cqw">${i ? markOf([b]) : `${FRAME}${around(0)}<img src="${src(a)}" alt="">${tag(a)}`}</div>`).join('') }; };
 /* level 126 introduces the portals, on a small board of the card's own: nothing here says which fruits belong at the gates of the level */
 HOW[E.PORTALS_FROM] = () => ({ title: 'Portals', go: 'Let me try',
-  steps: ['<b>A coloured side is a gate.</b> Two gates of the same colour are one portal.', '<b>The path goes in here and comes out there.</b> So the next letter may stand on the other side.', '<b>A gate belongs to the tile it lies on.</b> Which fruits stand there is for you to find out.'],
-  demo: [[0, 0, 0], [1, 0, 1], [3, 0, 2], [4, 0, 3]], extra: `<svg class="ports" viewBox="0 0 5.1 1.3">${beam([2.05, 0.57], [1, 0], [3.05, 0.57], [-1, 0], 0, 'on')}${gate([2.05, 0.57], 180, 0)}${gate([3.05, 0.57], 0, 0)}</svg>` });
+  steps: ['<b>A glowing side is a gate.</b> Two gates of the same colour are one portal.', '<b>The path goes in here and comes out there.</b> So the next letter may stand on the other side.', '<b>A gate belongs to the tile it lies on.</b> Which fruits stand there is for you to find out.'],
+  demo: [[0, 0, 0], [1, 0, 1], [3, 0, 2], [4, 0, 3]], extra: `<svg class="ports" viewBox="0 0 5.1 1.3">${gate([2.05, 0.57], 180, 0)}${gate([3.05, 0.57], 0, 0)}</svg>` });
 const HEX = `<svg class="hex" viewBox="0 0 100 126"><path class="side" d="${roundHex(50, 67, 55, 0.2)}"/><path class="face" d="${roundHex(50, 57, 55, 0.2)}"/><path class="well" d="${roundHex(50, 57, 43, 0.22)}"/><path class="lip" d="${roundHex(50, 57, 43, 0.22)}"/><path class="shine" d="M12 40 Q12 35 16 32.500 L34 22"/></svg>`;
 function explain() {
   const h = typeof HOW[L] === 'function' ? HOW[L]() : HOW[L]; $('howTitle').textContent = h.title; $('howGo').textContent = h.go; $('howSteps').innerHTML = h.steps.map(s => `<li><span>${s}</span></li>`).join('');
@@ -487,22 +487,19 @@ function chainUp(f) {
 }
 
 /* ---------- Portals (level 126 and up) ----------
-   Two gates, each on one edge of a tile. The path may go on from the tile of one gate to the tile of the other, as if they touched. The arrow of a gate
-   points into its own tile, which is the way the path comes out. A gate between two tiles closes that edge. Everything is drawn from `pos`, like the pairs. */
+   Two gates, each on one edge of a tile. The path may go on from the tile of one gate to the tile of the other, as if they touched.
+   A gate is a glowing side of its own tile, and its light falls onto that tile. A gate between two tiles closes that edge. Everything is drawn from `pos`, like the pairs. */
 const PORTS = [['#dcb0fc', '#a86fe0', 'purple'], ['#ffc08a', '#ee9140', 'orange'], ['#9dd5fe', '#4ea6ec', 'blue']];
 const heading = d => { const [q, r] = E.DIRS[d]; return [q + r / 2, r * 0.866]; }, gateAt = ([c, d]) => { const [x, y] = centre(c), [a, b] = heading(d); return [x + a / 2, y + b / 2]; };
-const portInk = i => `--p:${PORTS[i][0]};--e:${PORTS[i][1]}`;
 /* A gate is one side of its tile in another colour: it covers the rim between two corners. (x, y) is the middle of that edge, and the tile lies towards `turn` degrees. */
-const gate = ([x, y], turn, i, on) => `<g class="pgate${on ? ' on' : ''}" data-port="${i}" transform="translate(${x} ${y}) rotate(${turn})"><g class="ring"><image class="rim" href="img/gate${i}.webp" x=".016" y="-.282" width=".113" height=".564" preserveAspectRatio="none"/></g></g>`;
-/* The ribbon between two gates is the ribbon of the path in the colour of the portal: thin while it waits, as wide as the path once the fruits go through. */
-const beam = (a, out, b, back, i, cls) => { const k = 0.2 + Math.min(0.55, Math.hypot(a[0] - b[0], a[1] - b[1]) * 0.2), d = `M${a}C${[a[0] + out[0] * k, a[1] + out[1] * k]} ${[b[0] + back[0] * k, b[1] + back[1] * k]} ${b}`; return `<g class="beam ${cls}" style="${portInk(i)}"><path class="under" d="${d}"/><path class="mid" d="${d}"/><path class="lit" d="${d}"/><path class="dots" d="${d}"/></g>`; };
+const gate = ([x, y], turn, i, on) => `<g class="pgate${on ? ' on' : ''}" data-port="${i}" transform="translate(${x} ${y}) rotate(${turn})"><g class="ring"><image class="halo" href="img/gate${i}-glow.webp" x="-.578" y="-.7" width="1.3" height="1.4" style="animation-delay:${-0.7 * i}s"/><image class="rim" href="img/gate${i}.webp" x="0" y="-.3" width=".144" height=".6" preserveAspectRatio="none"/></g></g>`;
 function drawPortals() {
-  if (!W1 || !$('gates')) return; const at = e => gateAt(e).map((v, k) => v - origin[k]); let low = '', top = '';
+  if (!W1 || !$('gates')) return; let h = '';
   lv.portals.forEach((p, i) => {
-    const [x, y] = p, f = pos.indexOf(x[0]), g = pos.indexOf(y[0]), on = f >= 0 && g >= 0 && Math.abs(f - g) === 1;
-    low += beam(at(x), heading(x[1]), at(y), heading(y[1]), i, on ? 'on' : ''); p.forEach(e => { const [a, b] = heading(E.opposite(e[1])); top += gate(at(e), Math.round(Math.atan2(b, a) * 180 / Math.PI), i, on); });
+    const f = pos.indexOf(p[0][0]), g = pos.indexOf(p[1][0]), on = f >= 0 && g >= 0 && Math.abs(f - g) === 1;
+    p.forEach(e => { const [a, b] = heading(E.opposite(e[1])); h += gate(gateAt(e).map((v, k) => v - origin[k]), Math.round(Math.atan2(b, a) * 180 / Math.PI), i, on); });
   });
-  if ($('beams').innerHTML !== low) $('beams').innerHTML = low; if (drawPortals.was !== top || !$('gates').firstChild) $('gates').innerHTML = drawPortals.was = top;
+  if (drawPortals.was !== h || !$('gates').firstChild) $('gates').innerHTML = drawPortals.was = h;
 }
 /* the path has gone through: both gates flare up */
 function warp(i) {
