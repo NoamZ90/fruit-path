@@ -215,7 +215,7 @@ if (!calm) { const p = document.createElement('div'); p.className = 'petals'; p.
 function local(el) { const a = app.getBoundingClientRect(), r = el.getBoundingClientRect(); return { x: r.left - a.left + r.width / 2, y: r.top - a.top + r.height / 2, w: r.width }; }
 
 /* ---------- puzzle ---------- */
-let L = 0, lv, adj, n, pos, history, count, combo, streak, owed, backing, seconds, busy = false, pieces, tiles, slots, W1, selected = -1, hinted = null, handTween, coachTimer;
+let L = 0, lv, adj, mate = [], n, pos, history, count, combo, streak, owed, backing, seconds, busy = false, pieces, tiles, slots, W1, selected = -1, hinted = null, handTween, coachTimer;
 const COACH = {
   3: 'A tile can look right and still block the path. Drag a fruit back to the tray to take it off.',
   4: 'Few clues. Count the empty tiles before you choose a way round.',
@@ -229,8 +229,10 @@ const COACH = {
   75: 'The last level of Frosty Orchard. Finish it to open the next world!',
   76: 'Welcome to the Golden Harvest.',
   100: 'Level 100, the last level of Golden Harvest. Finish it to open the next world!',
-  101: 'Welcome to the Moonlit Grove.',
+  104: 'Fewer clues from here on. The linked fruits tell you the rest.',
+  122: 'Two pairs at once! Each colour is a pair of its own.',
   125: 'The last level of Moonlit Grove. Finish it to open the next world!',
+  132: 'Three pairs. Take your time.',
   126: 'Welcome to the Cloud Kingdom, high above the orchards.',
   150: 'The last level of Cloud Kingdom. Take your time.',
 };
@@ -240,9 +242,9 @@ function coach(text, hold) {
   if (hold) coachTimer = setTimeout(() => c.classList.add('off'), hold * 1000);
 }
 function startLevel(l) {
-  const def = LEVELS[l - 1], check = E.validate(def);
+  const def = { ...LEVELS[l - 1], links: E.linksOf(LEVELS[l - 1], l) }, check = E.validate(def);
   if (!check.ok) { console.error('Level ' + l, check.errors); return; }     // an unsolvable board is never shown
-  L = l; lv = def; n = def.cells.length; world = worldOf(l); setMood(world); adj = E.neighbours(def.cells); $('levelName').textContent = 'Level ' + l;
+  L = l; lv = def; n = def.cells.length; world = worldOf(l); setMood(world); adj = E.neighbours(def.cells); mate = E.partners(n, def.links); $('levelName').textContent = 'Level ' + l;
   Sound.hush(); unshout(); count = { hints: 0, wrong: 0 }; backing = false; seconds = 0; $('game').hidden = false;
   resetBoard(); show('game', () => { layout(); enter(); });
   layout();
@@ -257,10 +259,10 @@ function resetBoard() {
     t.innerHTML = HEX;
     B.append(t); tiles[i] = t;
   });
-  const p = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); p.setAttribute('class', 'path'); B.append(p);
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); p.setAttribute('class', 'path'); B.append(p); const k = document.createElement('div'); k.id = 'links'; B.append(k);
   for (let f = 0; f < n; f++) if (pos[f] >= 0) addPiece(f);
   $('tray').className = n > 21 ? 'seven eight' : n > 12 ? 'seven' : n > 10 ? 'six' : '';
-  $('tray').innerHTML = pos.map((c, f) => `<div class="slot" role="button" tabindex="0" data-fruit="${f}" aria-label="${nameOf(f)}"><span class="pic"><img class="sil" src="${src(f)}" alt=""><img class="full" src="${src(f)}" alt="">${badge(f)}</span><span class="nm">${nameOf(f)}</span></div>`).join('');
+  $('tray').innerHTML = pos.map((c, f) => `<div class="slot" role="button" tabindex="0" data-fruit="${f}" aria-label="${nameOf(f)}${mate[f] >= 0 ? ', linked to ' + nameOf(mate[f]) : ''}"><span class="pic"><img class="sil" src="${src(f)}" alt=""><img class="full" src="${src(f)}" alt="">${badge(f)}${tag(f)}</span><span class="nm">${nameOf(f)}</span></div>`).join('');
   slots = [...$('tray').children]; refresh();
 }
 const centre = c => { const [q, r] = lv.cells[c]; return [q + r / 2, r * 0.866]; };
@@ -272,7 +274,7 @@ function layout() {
   W1 = Math.floor(Math.min((A.clientWidth - 16) / w, (A.clientHeight - 10) / h, 118)); origin = [(x0 + x1) / 2, (y0 + y1) / 2 + 0.05];
   tiles.forEach((t, i) => { t.style.cssText = `width:${W1}px;height:${W1 * 1.26}px;left:${(P[i][0] - origin[0] - 0.5) * W1}px;top:${(P[i][1] - origin[1] - 0.57) * W1}px`; });
   const s = $('board').querySelector('.path'); s.setAttribute('viewBox', '0 0 1 1'); s.style.cssText = `width:${W1}px;height:${W1}px;left:0;top:0`;
-  pieces.forEach((p, f) => p && setPiece(f)); drawPath();
+  pieces.forEach((p, f) => p && setPiece(f)); drawPath(); drawLinks();
 }
 function setPiece(f) { const [x, y] = centre(pos[f]), w = W1 * 0.7, p = pieces[f]; p.style.width = w + 'px'; p.style.fontSize = w * 0.3 + 'px'; p.style.left = (x - origin[0]) * W1 - w / 2 + 'px'; p.style.top = (y - origin[1] - 0.025) * W1 - w / 2 + 'px'; }
 function addPiece(f) {
@@ -287,19 +289,19 @@ function refresh() {
   tiles.forEach((t, c) => { const f = pos.indexOf(c); t.className = 'tile' + (f >= 0 ? ' full' : selected >= 0 ? ' pick' : '') + (lv.fixed.includes(f) ? ' fixed' : ''); t.setAttribute('aria-label', f >= 0 ? nameOf(f) + (lv.fixed.includes(f) ? ', clue' : '') : 'Empty tile'); const g = t.querySelector('.ghost'); if (g) g.remove(); });
   pieces.forEach(p => p && p.classList.remove('wrong'));
   slots.forEach((s, f) => { s.classList.toggle('used', pos[f] >= 0); s.classList.toggle('sel', f === selected); s.classList.remove('hinted'); });
-  $('undo').disabled = !history.length; showHints(); drawPath(); light();
+  $('undo').disabled = !history.length; showHints(); drawPath(); drawLinks(); light();
 }
 function enter() {
   const all = [...tiles, ...pieces.filter(Boolean)];
   gsap.from(tiles, { scale: 0, duration: 0.45, stagger: 0.03, ease: 'back.out(1.8)', clearProps: 'transform' });
   gsap.from(pieces.filter(Boolean), { scale: 0, y: -40, duration: 0.5, delay: 0.3, stagger: 0.07, ease: 'back.out(2)', clearProps: 'transform' });
   gsap.from(slots, { y: 60, autoAlpha: 0, duration: 0.4, stagger: 0.03, ease: 'back.out(1.6)', clearProps: 'all' });
-  if (teaching()) { coach(''); setTimeout(() => { if (screen === 'game' && teaching() && $('howto').hidden) explain(); }, 700); } else coach(tip(L), 9);
+  if (HOW[L]) { coach(''); setTimeout(() => { if (screen === 'game' && HOW[L] && $('howto').hidden) explain(); }, 700); } else coach(tip(L), 9);
 }
 function tip(l) {                                                         // the first time a fruit appears, it is introduced
   const had = LEVELS[l - 2].cells.length, now = LEVELS[l - 1].cells.length, add = FRUITS.slice(had, now).map(f => f.name);
   const best = Math.max(...LEVELS.slice(0, l - 1).map(v => v.cells.length)), hi = now > best && add.length ? `New fruit${add.length > 1 ? 's' : ''}: ${add.join(' and ')}!` : '';
-  return [hi, COACH[l]].filter(Boolean).join(' ');
+  const tied = E.linksOf(LEVELS[l - 1], l); return [hi, COACH[l], tied.length && `Linked: ${tied.map(p => p.map(nameOf).join(' + ')).join(', ')}.`].filter(Boolean).join(' ');
 }
 /* Levels 1 and 2 teach the game. A card explains the goal, every fruit wears its first letter, and the next fruit, the fruits it has to touch
    and the tiles it may stand on light up. Level 1 shows each move with a hand; level 2 leaves the choice to the player. */
@@ -309,26 +311,30 @@ const HOW = [null,
     demo: [[0, 0, 0], [1, 0, 1], [2, 0, 2], [3, 0, 3], [4, 0, 4]] },
   { title: 'Where does it go?', go: 'Let me try', steps: ['<b>Gold tiles</b> are clues. They are always right and never move.', '<b>Find the next letter.</b> After <i>A</i> comes <i>B</i>, so the Banana goes on a tile that touches the Apple.', '<b>Think ahead.</b> The path must pass through every tile. Wrong way? Drag a fruit back to the tray.'],
     demo: [[1, 0, 0, 'full fixed'], [2, 0, 1, 'aim'], [1.5, 1, -1, 'aim'], [2.5, 1, -1], [3, 0, -1]] }];
+/* level 101 introduces Linked Fruits with the pair of that very level */
+HOW[E.LINKS_FROM] = () => { const [a, b] = lv.links[0], A = nameOf(a), B = nameOf(b); return { title: 'Linked Fruits', go: 'Let me try',
+  steps: [`<b>Two fruits, one chain.</b> <i>${A}</i> and <i>${B}</i> are linked.`, '<b>They must touch.</b> When the path is done, they stand side by side.', '<b>One can wait.</b> Place the first, and the tiles where its partner may go are marked. Keep one free!'],
+  demo: [[0.75, 0, a, 'full'], [1.75, 0, b, 'full'], [2.75, 0, -1]], extra: `<div class="joint" style="--k:${KIN[0]};left:${1.8 / 5.1 * 100}%;top:9.6cqw;font-size:19cqw"><i><s></s><s></s></i></div>` }; };
 const HEX = `<svg class="hex" viewBox="0 0 100 126"><path class="side" d="${roundHex(50, 67, 55, 0.2)}"/><path class="face" d="${roundHex(50, 57, 55, 0.2)}"/><path class="well" d="${roundHex(50, 57, 43, 0.22)}"/><path class="lip" d="${roundHex(50, 57, 43, 0.22)}"/><path class="shine" d="M12 40 Q12 35 16 32.500 L34 22"/></svg>`;
 function explain() {
-  const h = HOW[L]; $('howTitle').textContent = h.title; $('howGo').textContent = h.go; $('howSteps').innerHTML = h.steps.map(s => `<li><span>${s}</span></li>`).join('');
+  const h = typeof HOW[L] === 'function' ? HOW[L]() : HOW[L]; $('howTitle').textContent = h.title; $('howGo').textContent = h.go; $('howSteps').innerHTML = h.steps.map(s => `<li><span>${s}</span></li>`).join('');
   $('howDemo').style.aspectRatio = `5.1/${Math.max(...h.demo.map(d => d[1])) * 0.866 + 1.3}`;
-  $('howDemo').innerHTML = h.demo.map(([x, y, f, cls = f >= 0 ? 'full' : '']) => `<div class="tile ${cls}" style="left:${(x + 0.05) / 5.1 * 100}%;--row:${y}">${HEX}${f >= 0 ? `<img src="${src(f)}" alt="">${badge(f)}` : ''}</div>`).join('');
+  $('howDemo').innerHTML = h.demo.map(([x, y, f, cls = f >= 0 ? 'full' : '']) => `<div class="tile ${cls}" style="left:${(x + 0.05) / 5.1 * 100}%;--row:${y}">${HEX}${f >= 0 ? `<img src="${src(f)}" alt="">${badge(f)}` : ''}</div>`).join('') + (h.extra || '');
   openOverlay('howto'); $('howGo').focus({ preventScroll: true });
   if (!calm) gsap.from('#howDemo .tile', { scale: 0, duration: 0.4, stagger: 0.14, delay: 0.3, ease: 'back.out(2)', clearProps: 'transform' });
 }
-function explained() { closeOverlay('howto'); learn(450); }
+function explained() { closeOverlay('howto'); if (teaching()) learn(450); else coach(tip(L), 9); }
 $('howGo').onclick = () => { Sound.click(); explained(); };
 let learnTimer;
 const learn = ms => { clearTimeout(learnTimer); if (teaching()) learnTimer = setTimeout(lesson, ms); };
 const astray = () => pos.findIndex((c, f) => c >= 0 && c !== lv.solution[f]);
 /* the fruit to explain now: the one in the player's hand, or else the first one that can join the path */
-function nextFruit() { const held = drag && drag.on ? drag.f : selected; if (held >= 0) return held; if (astray() >= 0) return -1; const m = E.legalMoves(adj, pos).map(x => x[0]); return m.length ? Math.min(...m) : -1; }
+function nextFruit() { const held = drag && drag.on ? drag.f : selected; if (held >= 0) return held; if (astray() >= 0) return -1; const m = E.legalMoves(adj, pos, mate).map(x => x[0]); return m.length ? Math.min(...m) : -1; }
 function light() {
   document.querySelectorAll('#game .aim,#game .look,#game .next').forEach(e => e.classList.remove('aim', 'look', 'next')); if (!teaching() || busy) return;
   const f = nextFruit(); if (f < 0) return; const base = pos.slice(); base[f] = -1;
   slots[f].classList.add('next'); [f - 1, f + 1].forEach(g => { if (pieces[g] && pos[g] >= 0) pieces[g].classList.add('look'); });
-  tiles.forEach((t, c) => { if (E.canPlace(adj, base, f, c)) t.classList.add('aim'); });
+  tiles.forEach((t, c) => { if (E.canPlace(adj, base, f, c, mate)) t.classList.add('aim'); });
 }
 function lesson() {
   if (!teaching() || screen !== 'game' || busy || drag || selected >= 0 || !$('howto').hidden || !pos.includes(-1)) return;
@@ -345,15 +351,46 @@ function lesson() {
 }
 function stopHand() { if (handTween) handTween.kill(); handTween = null; document.querySelectorAll('.hand').forEach(h => h.remove()); }
 
+/* ---------- Linked Fruits (level 101 and up) ----------
+   Pairs of fruits that must end on tiles sharing an edge. Both carry a chain with the first letter of the partner. As soon as one of them stands
+   on the board, every free tile beside it is marked for the other one; when that one lands, the chain closes. All of it is drawn from `pos`
+   alone, so Undo, Restart and taking fruits back need nothing special. */
+const KIN = ['#7446c9', '#d63a78', '#1f74cf', '#0d857b', '#b85510', '#7a5138'], kin = f => KIN[lv.links.findIndex(p => p.includes(f)) % KIN.length];
+const tag = f => mate[f] >= 0 ? `<b class="tag2" style="--k:${kin(f)}">${icon('chain')}${nameOf(mate[f])[0]}</b>` : '';
+const spotOf = (x, y) => `left:${(x - origin[0]) * W1}px;top:${(y - origin[1] - 0.02) * W1}px`;
+function drawLinks() {
+  const box = $('links'); if (!box || !W1) return; const held = drag && drag.on ? drag.f : selected, marks = {}; let h = '';
+  pieces.forEach(p => { if (p) { p.classList.remove('tied'); const t = p.querySelector('.tag2'); if (t) t.remove(); } });
+  slots.forEach((s, f) => s.classList.toggle('kin', held >= 0 && mate[held] === f));
+  lv.links.forEach(([a, b], i) => {
+    if (pos[a] >= 0 && pos[b] >= 0) {
+      const [x, y] = centre(pos[a]), [u, v] = centre(pos[b]); h += `<div class="joint" data-pair="${i}" style="--k:${kin(a)};font-size:${W1}px;${spotOf((x + u) / 2, (y + v) / 2)};rotate:${Math.atan2(v - y, u - x)}rad"><i><s></s><s></s></i></div>`;
+    } else if (pos[a] >= 0 || pos[b] >= 0) {
+      const f = pos[a] >= 0 ? a : b, p = pieces[f]; p.classList.add('tied'); p.style.setProperty('--k', kin(f)); p.insertAdjacentHTML('beforeend', tag(f));
+      adj[pos[f]].forEach(c => { if (!pos.includes(c)) (marks[c] = marks[c] || []).push(mate[f]); });
+    }
+  });
+  for (const c in marks) h += `<div class="mark${marks[c].includes(held) ? ' now' : ''}" data-cell="${c}" style="--k:${kin(marks[c].includes(held) ? held : marks[c][0])};font-size:${W1}px;${spotOf(...centre(+c))}"><svg viewBox="0 0 100 114"><path d="${roundHex(50, 57, 41, 0.22)}"/></svg><span>${marks[c].map(f => tag(mate[f])).join('')}</span></div>`;
+  box.innerHTML = h;
+}
+/* the second fruit of a pair has landed: the two halves of the chain snap together */
+function chainUp(f) {
+  const j = $('links').querySelector(`[data-pair="${lv.links.findIndex(p => p.includes(f))}"]`); if (!j) return; Sound.link(); buzz([10, 30, 16]);
+  const knot = j.firstChild, [l, r] = knot.children, p = local(j);       // the outer box holds the angle, the inner one moves FX.sparkle(p.x, p.y, 16, kin(f), 70);
+  gsap.fromTo(l, { x: -W1 * 0.5, autoAlpha: 0 }, { x: 0, autoAlpha: 1, duration: 0.24, ease: 'power3.in', clearProps: 'all' }); gsap.fromTo(r, { x: W1 * 0.5, autoAlpha: 0 }, { x: 0, autoAlpha: 1, duration: 0.24, ease: 'power3.in', clearProps: 'all' });
+  gsap.fromTo(knot, { scale: 1.7 }, { scale: 1, duration: 0.6, delay: 0.24, ease: 'elastic.out(1.2,.4)', clearProps: 'scale', immediateRender: false });
+  [f, mate[f]].forEach(x => pieces[x] && gsap.fromTo(pieces[x].firstChild, { rotation: x === f ? 9 : -9 }, { rotation: 0, duration: 0.6, delay: 0.24, ease: 'elastic.out(1.4,.35)', clearProps: 'rotation', immediateRender: false }));
+}
+
 const snapshot = () => history.push(pos.slice());
 /* Tries to put fruit f on cell c. `from` = where the dragged picture is now (app coordinates). */
 function tryPlace(f, c, from) {
   const was = pos[f]; let base = pos.slice(), lost = [];
   if (was >= 0) {                                 // moving a fruit that is already on the board
     base[f] = -1;
-    if (!E.canPlace(adj, base, f, c)) { const r = E.removeFruit(pos, lv.fixed, f); base = r.pos; lost = r.removed.filter(x => x !== f); }
+    if (!E.canPlace(adj, base, f, c, mate)) { const r = E.removeFruit(pos, lv.fixed, f); base = r.pos; lost = r.removed.filter(x => x !== f); }
   }
-  if (!E.canPlace(adj, base, f, c)) { illegal(f, c, base); return false; }
+  if (!E.canPlace(adj, base, f, c, mate)) { illegal(f, c, base); return false; }
   snapshot(); lost.forEach(x => sendHome(x)); base[f] = c; pos = base; selected = -1; hinted = null; stopHand();
   if (pieces[f]) pieces[f].remove(); addPiece(f); refresh(); land(f, from);
   return true;
@@ -367,10 +404,13 @@ function land(f, from) {
       gsap.fromTo(tiles[pos[f]] || p, { y: 7 }, { y: 0, duration: 0.6, ease: 'elastic.out(1.4,.35)', clearProps: 'transform' });
     })
     .fromTo(img, { scaleX: 1.28, scaleY: 0.7, transformOrigin: '50% 90%' }, { scaleX: 1, scaleY: 1, duration: 0.65, ease: 'elastic.out(1.2,.35)', clearProps: 'transform' });
+  const m = mate[f], closed = m >= 0 && pos[m] >= 0; if (closed) setTimeout(() => { if (pos[f] >= 0 && pos[m] >= 0 && screen === 'game') chainUp(f); }, 190);
   cheer(f);
   if (!pos.includes(-1)) win();
   else if (teaching()) learn(700);
-  else if (!E.legalMoves(adj, pos).length) coach('No fruit fits next to the path now. Drag one back to the tray, or tap Undo.');
+  else if (!E.legalMoves(adj, pos, mate).length) coach('No fruit fits next to the path now. Drag one back to the tray, or tap Undo.');
+  else if (closed) coach(`${nameOf(f)} and ${nameOf(m)} are linked!`, 2.5);
+  else if (m >= 0 && L < 104) coach(`${nameOf(m)} has to touch the ${nameOf(f)}. Keep one of the marked tiles free for it.`, 7);
   else coach('');
 }
 /* The spoken word also pops up, tilted, in the emptier top corner of the board. It never takes a touch, and is gone in under three seconds. */
@@ -408,7 +448,8 @@ function illegal(f, c, base) {
   const t = tiles[c]; t.classList.add('bad'); setTimeout(() => t.classList.remove('bad'), 480);
   gsap.fromTo(t, { x: -5 }, { x: 0, duration: 0.45, ease: 'elastic.out(2,.22)', clearProps: 'transform' });
   const near = [f - 1, f + 1].filter(g => g >= 0 && g < n), on = near.filter(g => base[g] >= 0);
-  coach(base.includes(c) ? 'That tile is taken.' : on.length ? `${nameOf(f)} has to touch ${on.map(nameOf).join(' and ')}.` : `${nameOf(f)} has to wait for ${near.map(nameOf).join(' or ')}.`, 3.5);
+  const m = mate[f], apart = m >= 0 && base[m] >= 0 && E.canPlace(adj, base, f, c);          // fine for the alphabet, but not for the chain
+  coach(base.includes(c) ? 'That tile is taken.' : apart ? `${nameOf(f)} is linked to ${nameOf(m)}. They have to touch.` : on.length ? `${nameOf(f)} has to touch ${on.map(nameOf).join(' and ')}.` : `${nameOf(f)} has to wait for ${near.map(nameOf).join(' or ')}.`, 3.5);
 }
 /* a placed fruit flies back to its tray place */
 function sendHome(f, from) {
@@ -449,7 +490,7 @@ $('hint').onclick = () => {
   if (!hinted) {
     const S = lv.solution, wrong = pos.map((c, f) => f).filter(f => pos[f] >= 0 && pos[f] !== S[f]);
     if (wrong.length) hinted = { wrong: wrong.find(f => [f - 1, f + 1].some(g => g >= 0 && g < n && pos[g] === S[g])) ?? wrong[0] };
-    else { const m = E.legalMoves(adj, pos).filter(([f, c]) => S[f] === c); m.sort((a, b) => E.legalMoves(adj, pos).filter(x => x[0] === a[0]).length - E.legalMoves(adj, pos).filter(x => x[0] === b[0]).length); hinted = { f: m[0][0], c: m[0][1] }; }
+    else { const m = E.legalMoves(adj, pos, mate).filter(([f, c]) => S[f] === c); m.sort((a, b) => E.legalMoves(adj, pos, mate).filter(x => x[0] === a[0]).length - E.legalMoves(adj, pos, mate).filter(x => x[0] === b[0]).length); hinted = { f: m[0][0], c: m[0][1] }; }
     count.hints++; save.hints--; store(); gsap.fromTo('#hintLeft', { scale: 1.7 }, { scale: 1, duration: 0.6, ease: 'elastic.out(1.2,.4)', clearProps: 'transform' });
   }
   Sound.hint(); refresh();
@@ -490,7 +531,7 @@ addEventListener('pointermove', e => {
   const c = cellAt(drag.x, drag.y); if (c !== drag.over) { if (drag.over >= 0) tiles[drag.over].classList.remove('over'); if (c >= 0 && (pos.indexOf(c) < 0 || pos[drag.f] === c)) tiles[c].classList.add('over'); drag.over = c; }
 });
 function endDrag(e, cancelled) {
-  if (!drag || e.pointerId !== drag.id) return; const d = drag; drag = null;
+  if (!drag || e.pointerId !== drag.id) return; const d = drag; drag = null; if (d.on && lv.links.length) drawLinks();
   if (!d.on) { if (!cancelled) tap(d); return; }
   if (d.over >= 0) tiles[d.over].classList.remove('over');
   gsap.killTweensOf(d.g); d.g.remove(); d.el.style.visibility = '';

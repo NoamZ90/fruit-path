@@ -238,3 +238,15 @@ button.ribbon{height:50px;font-size:18px;align-content:center;gap:2px}button.rib
 #howSteps span{text-wrap:pretty}#howSteps i{font-style:normal;font-weight:800;color:#7a35b0}
 @media(prefers-reduced-motion:reduce){.piece.look .abc,.slot.next .full{animation:none}}
 @media(max-height:640px),(max-width:345px){#howto .panel{padding:18px 18px 16px}#howto h2{font-size:25px;margin-bottom:9px}#howDemo{max-width:240px;margin-bottom:10px}#howSteps{gap:7px;margin-bottom:12px}#howSteps li{font-size:15.5px;line-height:1.27}}
+
+/* Linked Fruits: a chain with the partner's letter on both fruits, marked tiles beside the first one, and a closed chain between the two */
+.tag2{position:absolute;z-index:4;right:-4%;bottom:-2%;height:1.5em;padding:0 .4em 0 .25em;border-radius:.75em;display:flex;align-items:center;gap:.12em;background:var(--k);color:#fff;font:400 1em/1 Titan,sans-serif;box-shadow:0 0 0 .13em #fff,0 .16em .3em #1b0f4a55;pointer-events:none}.tag2 svg{width:1.05em;height:1.05em;flex:none}
+.slot .tag2{font-size:clamp(9px,2.900vw,11.5px);right:-4px;bottom:2px;transition:transform .2s}.slot.used .tag2{opacity:.35}.slot.kin .tag2{transform:scale(1.35)}
+.piece .tag2{font-size:.8em}
+.piece.tied::after{content:'';position:absolute;inset:-9%;border-radius:50%;box-shadow:0 0 0 .13em var(--k),0 0 .8em .3em var(--k);opacity:1;pointer-events:none;will-change:opacity;animation:tied 1.6s ease-in-out infinite alternate}@keyframes tied{to{opacity:.3}}
+#links{position:absolute;left:0;top:0;z-index:4;pointer-events:none}
+.mark{position:absolute;width:1em;height:1.14em;margin:-.57em 0 0 -.5em}.mark>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.mark path{fill:var(--k);fill-opacity:.15;stroke:var(--k);stroke-width:5;stroke-dasharray:11 8;stroke-linecap:round}
+.mark span{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.05em}.mark .tag2{position:static;font-size:.2em}
+.mark.now path{fill-opacity:.34;stroke-dasharray:none;stroke-width:7}.mark.now .tag2{font-size:.24em}
+.joint,.joint i{position:absolute;width:0;height:0}.joint s{position:absolute;width:.3em;height:.19em;top:-.095em;border:.062em solid var(--k);border-radius:.1em;box-shadow:0 0 0 .02em #fff,inset 0 0 0 .02em #fff,0 .04em .06em #1b0f4a55}.joint s:first-child{left:-.23em}.joint s:last-child{left:-.07em}
+@media(prefers-reduced-motion:reduce){.piece.tied::after{animation:none}}
