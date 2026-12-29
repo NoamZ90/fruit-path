@@ -43,12 +43,13 @@ function buzz(ms) {
 
 /* ---------- screens ---------- */
 let screen = 'menu';
+let cameFrom = 0;                                                         // the level the player has just left: the map opens on it
 function show(to, after) {
   const a = $(screen), b = $(to); if (to === screen) { after && after(); return; }
   if (endTrip) endTrip();
   screen = to; b.hidden = false; gsap.killTweensOf([a, b]);
   idles.forEach(t => t.paused(to !== 'menu')); if (to !== 'map') { clearTimeout(ahead); $('mapWorld').querySelectorAll('.fly').forEach(b => b.tween && b.tween.kill()); }
-  if (to === 'map') buildMap();
+  if (to === 'map') { cameFrom = a.id === 'game' ? L : 0; buildMap(); cameFrom = 0; }
   const fwd = ['menu', 'map', 'game'].indexOf(to) > ['menu', 'map', 'game'].indexOf(a.id);
   gsap.set(b, { zIndex: 2 }); gsap.set(a, { zIndex: 1 });
   gsap.fromTo(b, { autoAlpha: 0, scale: fwd ? 0.92 : 1.08 }, { autoAlpha: 1, scale: 1, duration: 0.38, ease: 'power2.out', clearProps: 'transform,opacity,visibility', onComplete() { if (screen === to) { a.hidden = true; after && after(); } } });
@@ -163,8 +164,18 @@ function buildMap() {
     const ww = app.clientWidth, x0 = (vw - ww) / 2, y0 = sc.scrollTop + sc.clientHeight * [0.3, 0.7][i]; gsap.set(b, { x: x0 + ww * 0.2, y: y0 });
     const roam = () => b.tween = gsap.to(b, { x: x0 + gsap.utils.random(0.05, 0.9) * ww, y: sc.scrollTop + gsap.utils.random(0.15, 0.85) * sc.clientHeight, rotation: gsap.utils.random(-25, 25), duration: gsap.utils.random(2.5, 4.5), ease: 'sine.inOut', onComplete: () => b.isConnected && roam() }); roam();
   });
-  const m = $('marker'), lift = W.node * 9.6 * 0.38, put = p => { m.style.left = p.x / 9.6 + '%'; m.style.top = (p.y - lift) / W.h * 100 + '%'; }, look = y => { sc.scrollTop = Math.max(0, y * k - sc.clientHeight * 0.55); }, on = l => W.path.getPointAtLength(l);
-  put(on(W.at[ci])); look(done && ready ? W.exit[1] + 200 : on(W.at[ci]).y);
+  /* The way to the next world stands at the very top, where the title and the coins would cover it: a strip of sky above the map lets it be pulled
+     down below them. The way back stands at the bottom, beside the shop button and never under it. */
+  const [up, down] = el.querySelectorAll('.gate'), sky = Math.max(0, Math.ceil($('map').querySelector('header').offsetHeight + 12 - W.exit[1] * k)), S = $('mapSky'), shop = $('shopBtn');
+  S.style.cssText = `height:${sky + 1}px;--zoom:${W.zoom};background-image:url(${W.art[0].replace('-0.', '-sky.')})`;
+  const view = app.clientWidth, side = (vw - view) / 2, mid = W.entry[0] * k - side, half = down.offsetWidth / 2;
+  const row = W.h * k - (sc.clientHeight - shop.offsetTop), top = Math.min(W.entry[1] * k, row + 2), clear = shop.offsetLeft + shop.offsetWidth + 8 + half;      // where the shop button is when the map is all the way down
+  down.style.top = top + 'px';
+  if (top + down.offsetHeight > row - 8) { if (clear + half <= view - 4) down.style.left = Math.min(view - half - 4, Math.max(mid, clear)) + side + 'px'; else down.style.top = row - 10 - down.offsetHeight + 'px'; }
+  up.style.left = Math.min(view - up.offsetWidth / 2 - 8, Math.max(up.offsetWidth / 2 + 8, W.exit[0] * k - side)) + side + 'px';
+  const m = $('marker'), lift = W.node * 9.6 * 0.38, put = p => { m.style.left = p.x / 9.6 + '%'; m.style.top = (p.y - lift) / W.h * 100 + '%'; }, look = (y, at = 0.55) => { sc.scrollTop = Math.max(0, sky + y * k - sc.clientHeight * at); }, on = l => W.path.getPointAtLength(l);
+  put(on(W.at[ci])); const last = cameFrom && worldOf(cameFrom) === w ? cameFrom - firstOf(w) : -1;
+  if (last >= 0) look(W.spots[last][1], 0.5); else look(done && ready ? W.exit[1] + 200 : on(W.at[ci]).y);
   if (pendingHop && ci > 0 && !done) {            // walk the marker from the finished level to the new one
     const a = W.at[ci - 1], b = W.at[ci], o = { l: a }; hopFollow = true; put(on(a)); look(on(a).y);
     gsap.to(o, { l: b, duration: 1.1, delay: 0.45, ease: 'power1.inOut', onUpdate() { if (!m.isConnected) return; const q = on(o.l); put(q); if (hopFollow) look(q.y); }, onComplete() { const nn = el.querySelector('.node.now'); if (!nn || screen !== 'map') return; Sound.pop(3); gsap.fromTo(nn, { scale: 0.7 }, { scale: 1, duration: 0.7, ease: 'elastic.out(1.2,.4)', clearProps: 'scale' }); const r = local(nn); FX.sparkle(r.x, r.y, 16); } });
@@ -188,7 +199,7 @@ function travel(w) {
   if (endTrip) endTrip();
   const s = $('map'), at = $('mapScroll').scrollTop, old = s.cloneNode(false), pane = $('mapScroll').cloneNode(false), view = $('mapView').cloneNode(false), old0 = $('mapWorld');
   const land = old0.cloneNode(false); [...old0.children].forEach(c => { if (c.tagName === 'svg' || onScreen(c)) land.append(c.cloneNode(true)); });     // only the part that is in view
-  view.append(land); pane.append(view); old.append(pane, s.querySelector('header').cloneNode(true), $('shopBtn').cloneNode(true));
+  view.append($('mapSky').cloneNode(false), land); pane.append(view); old.append(pane, s.querySelector('header').cloneNode(true), $('shopBtn').cloneNode(true));
   old.classList.add('leaving'); old.inert = true; old.setAttribute('aria-hidden', 'true'); s.after(old); pane.scrollTop = at;   // it comes after the map in the page, so ids still find the real one
   let over = false; const end = endTrip = () => { over = true; endTrip = null; gsap.killTweensOf(s, 'opacity'); s.style.opacity = s.style.zIndex = ''; old.remove(); };
   s.style.zIndex = 3; s.style.opacity = 0; world = w; buildMap();
