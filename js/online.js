@@ -8,11 +8,6 @@ const Online = (() => {
   let ses = kept();
   const keep = s => { ses = s; try { s ? localStorage.setItem(KEY, JSON.stringify(s)) : localStorage.removeItem(KEY); } catch (e) { /* storage blocked */ } };
   const fail = (code, status = 0) => Object.assign(new Error(code), { code, status });
-  const tidy = n => n.normalize('NFKC').trim().replace(/\s+/g, ' ');
-  async function mail(name) {                                                  // same recipe as the server; no real e-mail is involved
-    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('fruit-path:' + tidy(name).toLowerCase()));
-    return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 40) + '@players.fruitpath.example';
-  }
   async function call(path, { method = 'POST', body, token, keepalive } = {}) {
     let r, j = null; const stop = new AbortController(), t = setTimeout(() => stop.abort(), 15000);
     try { r = await fetch(URL + path, { method, keepalive, signal: stop.signal, headers: { apikey: PUBLIC_KEY, 'Content-Type': 'application/json', Prefer: 'return=minimal', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: body && JSON.stringify(body) }); const s = await r.text(); j = s ? JSON.parse(s) : null; }
@@ -34,10 +29,11 @@ const Online = (() => {
   const row = () => '/rest/v1/players?user_id=eq.' + ses.id, act = (body, token) => call('/functions/v1/account', { body, token });
   return {
     on, id: () => ses && ses.id,
-    async login(name, password) { keep(session(await call('/auth/v1/token?grant_type=password', { body: { email: await mail(name), password } }))); return this.pull(); },
-    async signup(name, password, fruit, save) { return (await act({ action: 'signup', name, password, fruit, save })).code; },
+    async login(name, password) { keep(session(await act({ action: 'login', name, password }))); return this.pull(); },          // the server counts the tries
+    async signup(name, password, fruit, save, email) { return (await act({ action: 'signup', name, password, fruit, save, email })).code; },
+    async email(email) { await act({ action: 'email', email }, await token()); },
     async recover(name, code, password) { return (await act({ action: 'recover', name, code, password })).code; },
-    async pull() { const r = await mine(row() + '&select=name,fruit,save', { method: 'GET' }); if (!r || !r.length) throw fail('logged_out'); return { id: ses.id, ...r[0] }; },
+    async pull() { const r = await mine(row() + '&select=name,fruit,save,mail_ok', { method: 'GET' }); if (!r || !r.length) throw fail('logged_out'); return { id: ses.id, ...r[0] }; },
     push: (save, keepalive) => mine(row(), { method: 'PATCH', body: { save }, keepalive }),
     async remove() { await act({ action: 'delete' }, await token()); keep(null); },
     logout() { const t = ses && ses.token; keep(null); if (t) call('/auth/v1/logout?scope=local', { token: t }).catch(() => {}); },

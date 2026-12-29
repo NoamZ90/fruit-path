@@ -49,7 +49,7 @@ const Players = (() => {
   function arrive(r) {                                                         // a player as the server has it, joined with this device's copy
     let p = list.find(x => x.id === r.id); const s = { stars: {}, unlocked: 1, hints: 3, ...r.save };
     if (!p) { p = { id: r.id, save: s, at: 0, dirty: false }; list.push(p); } const before = p.save, m = p.dirty ? merge(before, s, false) : s;
-    Object.assign(p, { name: r.name, fruit: r.fruit, save: m, at: Date.now() }); cur = p.id; dirty = !!p.dirty; write(); cloud = true;
+    Object.assign(p, { name: r.name, fruit: r.fruit, save: m, at: Date.now(), mail: r.mail_ok }); cur = p.id; dirty = !!p.dirty; write(); cloud = true;
     if (!same(m, s)) send(0); else mark(false); return !same(m, before);
   }
   async function sync() { if (!cur) return; try { if (arrive(await Online.pull())) onMerge(get(cur).save); onList(); } catch (e) { cloud = false; if (e.code === 'logged_out') ended(); onList(); } }
@@ -95,10 +95,12 @@ const Players = (() => {
       if (net) { if (dirty) await upload(); if (dirty) return false; Online.logout(); list = list.filter(p => p.id !== cur); } else flush();
       cur = null; write(); return true;
     },
+    needsMail: () => !!(net && cloud && get(cur) && get(cur).mail === false),   // someone from before e-mails were asked for
+    async email(m) { await Online.email(m); const p = get(cur); if (p) { p.mail = true; write(); } },
     recover: (name, code, pass) => Online.recover(name, code, pass),
     async protect(pass) { const p = get(cur); if (!p) return; p.lock = await lockOf(pass); p.at = Date.now(); write(); push(p, 0); },
-    async create(name, fruit, save, pass) {
-      if (net) { const code = await Online.signup(name, pass, fruit, plain(save)); try { arrive(await Online.login(name, pass)); } catch (e) { /* the player exists; the code must still be shown */ } return { code }; }
+    async create(name, fruit, save, pass, email) {
+      if (net) { const code = await Online.signup(name, pass, fruit, plain(save), email); try { arrive(await Online.login(name, pass)); } catch (e) { /* the player exists; the code must still be shown */ } return { code }; }
       const lock = await lockOf(pass), p = { id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), name, fruit, save: plain(save), lock, at: Date.now() }; list.push(p); cur = p.id; write(); push(p, 0); return p; },
     async remove(id) { if (net) { await Online.remove(); clearTimeout(sendT); list = list.filter(p => p.id !== id); cur = null; dirty = false; write(); return; } const p = get(id); if (!p) return; p.gone = true; p.at = Date.now(); if (cur === id) cur = null; write(); push(p, 0); },
     /* after a purchase: send it now and read back what the server accepted */

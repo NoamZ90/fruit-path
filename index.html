@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <title>Fruit Path</title>
 <meta name="claude:search" content="Fruit Path, a colourful mobile puzzle game. The player drags illustrated fruits onto a board of hexagon tiles so that they form one path in alphabetical order, from apple to jackfruit. Fifty levels in two illustrated worlds, a fruit garden and a sunset island,, stars, hints, undo, music and sound. Similar to Hidato and Numbrix puzzles.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; media-src 'self'; connect-src 'self' https://rpavqalhezlftcnnymyl.supabase.co; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#38b6f2">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -149,16 +151,18 @@
     <div class="panel">
       <h2 id="playersTitle">New player</h2>
       <button class="round coral x" data-act="closePlayers" aria-label="Close"><svg><use href="#i-close"/></svg></button>
-      <div id="playerMe"><div class="wcard here"><img alt=""><div><b dir="auto"></b><span></span></div></div><button class="btn lav wide" id="logOut">Log out</button><button class="link" id="dropMe">Delete this player</button></div>
+      <div id="playerMe"><div class="wcard here"><img alt=""><div><b dir="auto"></b><span></span></div></div><button class="btn lav wide" id="logOut">Log out</button><button class="link" id="changeMail">Change e-mail</button><button class="link" id="dropMe">Delete this player</button></div>
       <div id="joinCard"><p id="joinText"></p><button class="btn sage wide" id="joinYes"></button><button class="link" id="joinNo">No, keep them apart</button></div>
       <div id="codeCard"><p>This code is the only way back in if you forget your password. Take a screenshot or write it down.</p><output id="codeText"></output><button class="btn honey wide" id="copyCode">Copy code</button><button class="btn sage wide" id="codeDone">I saved it</button></div>
       <form id="playerForm">
         <div id="nameRow"><label for="playerName">Name</label>
         <input id="playerName" name="username" type="text" maxlength="14" dir="auto" autocomplete="username" autocapitalize="none" spellcheck="false" enterkeyhint="next"></div>
+        <div id="mailRow"><label for="playerMail">E-mail</label>
+        <input id="playerMail" name="email" type="email" inputmode="email" maxlength="254" dir="ltr" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="name@example.com"></div>
         <div id="codeRow"><label for="playerCode">Recovery code</label>
         <input id="playerCode" type="text" maxlength="24" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX"></div>
         <label for="playerPass" id="passLabel">Password</label>
-        <div class="pass"><input id="playerPass" name="password" type="password" maxlength="64" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go"><button type="button" id="showPass" aria-pressed="false">Show</button></div>
+        <div class="pass" id="passRow"><input id="playerPass" name="password" type="password" maxlength="64" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go"><button type="button" id="showPass" aria-pressed="false">Show</button></div>
         <p id="nameNote" role="alert"></p>
         <fieldset id="fruitRow"><legend>Pick your fruit</legend><div id="fruitPick"></div></fieldset>
         <button class="btn sage wide" type="submit" id="goPlayer">Create player</button>
