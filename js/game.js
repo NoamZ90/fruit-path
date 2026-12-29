@@ -258,10 +258,10 @@ function resetBoard() {
     t.innerHTML = HEX;
     B.append(t); tiles[i] = t;
   });
-  const p = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); p.setAttribute('class', 'path'); B.append(p); const k = document.createElement('div'); k.id = 'links'; B.append(k);
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); p.setAttribute('class', 'path'); B.append(p); B.insertAdjacentHTML('beforeend', '<div id="linksLow"></div><div id="links"></div>');
   for (let f = 0; f < n; f++) if (pos[f] >= 0) addPiece(f);
   $('tray').className = n > 21 ? 'seven eight' : n > 12 ? 'seven' : n > 10 ? 'six' : '';
-  $('tray').innerHTML = pos.map((c, f) => `<div class="slot" role="button" tabindex="0" data-fruit="${f}" aria-label="${nameOf(f)}${mate[f] >= 0 ? ', linked to ' + nameOf(mate[f]) : ''}"><span class="pic"><img class="sil" src="${src(f)}" alt=""><img class="full" src="${src(f)}" alt="">${badge(f)}${tag(f)}</span><span class="nm">${nameOf(f)}</span></div>`).join('');
+  $('tray').innerHTML = pos.map((c, f) => `<div class="slot${mate[f] >= 0 ? ' linked' : ''}" ${mate[f] >= 0 ? `style="--k:${kin(f)}"` : ''} role="button" tabindex="0" data-fruit="${f}" aria-label="${nameOf(f)}${mate[f] >= 0 ? ', linked to ' + nameOf(mate[f]) : ''}"><span class="pic"><img class="sil" src="${src(f)}" alt=""><img class="full" src="${src(f)}" alt="">${badge(f)}</span>${tag(f)}<span class="nm">${nameOf(f)}</span></div>`).join('');
   slots = [...$('tray').children]; refresh();
 }
 const centre = c => { const [q, r] = lv.cells[c]; return [q + r / 2, r * 0.866]; };
@@ -294,8 +294,8 @@ function enter() {
   const all = [...tiles, ...pieces.filter(Boolean)];
   gsap.from(tiles, { scale: 0, duration: 0.45, stagger: 0.03, ease: 'back.out(1.8)', clearProps: 'transform' });
   gsap.from(pieces.filter(Boolean), { scale: 0, y: -40, duration: 0.5, delay: 0.3, stagger: 0.07, ease: 'back.out(2)', clearProps: 'transform' });
-  gsap.from(slots, { y: 60, autoAlpha: 0, duration: 0.4, stagger: 0.03, ease: 'back.out(1.6)', clearProps: 'all' });
-  if (HOW[L]) { coach(''); setTimeout(() => { if (screen === 'game' && HOW[L] && $('howto').hidden) explain(); }, 700); } else coach(tip(L), 9);
+  gsap.from(slots, { y: 60, autoAlpha: 0, duration: 0.4, stagger: 0.03, ease: 'back.out(1.6)', clearProps: 'transform,opacity,visibility' });
+  if (HOW[L]) { coach(''); setTimeout(() => { if (screen === 'game' && HOW[L] && $('howto').hidden) explain(); }, 700); } else { coach(tip(L), 9); if (lv.links.length) setTimeout(showPairs, 1100); }
 }
 function tip(l) {                                                         // the first time a fruit appears, it is introduced
   const had = LEVELS[l - 2].cells.length, now = LEVELS[l - 1].cells.length, add = FRUITS.slice(had, now).map(f => f.name);
@@ -312,8 +312,8 @@ const HOW = [null,
     demo: [[1, 0, 0, 'full fixed'], [2, 0, 1, 'aim'], [1.5, 1, -1, 'aim'], [2.5, 1, -1], [3, 0, -1]] }];
 /* level 101 introduces Linked Fruits with the pair of that very level */
 HOW[E.LINKS_FROM] = () => { const [a, b] = lv.links[0], A = nameOf(a), B = nameOf(b); return { title: 'Linked Fruits', go: 'Let me try',
-  steps: [`<b>Two fruits, one chain.</b> <i>${A}</i> and <i>${B}</i> are linked.`, '<b>They must touch.</b> When the path is done, they stand side by side.', '<b>One can wait.</b> Place the first, and the tiles where its partner may go are marked. Keep one free!'],
-  demo: [[0.75, 0, a, 'full'], [1.75, 0, b, 'full'], [2.75, 0, -1]], extra: `<div class="joint" style="--k:${KIN[0]};left:${1.8 / 5.1 * 100}%;top:9.6cqw;font-size:19cqw"><i><s></s><s></s></i></div>` }; };
+  steps: [`<b>Same number, same colour.</b> <i>${A}</i> and <i>${B}</i> are a linked pair.`, '<b>They must touch.</b> In the end their tiles share an edge.', '<b>Place one, and tiles glow.</b> The partner may go on any of them. It can wait, but keep one free!'],
+  demo: [[1.7, 0, -1], [2.7, 0, -1], [2.2, 1, -1], [1.2, 1, -1]], extra: [[1.7, 0], [2.7, 0], [2.2, 1], [1.2, 1]].map(([x, y], i) => `<div class="${i ? 'mark' : 'tied'}" style="--k:${KIN[0]};font-size:19.6cqw;left:${(x + 0.55) / 5.1 * 100}%;top:${11.2 + y * 17}cqw">${i ? markOf([b]) : `${FRAME}<img src="${src(a)}" alt="">${tag(a)}`}</div>`).join('') }; };
 const HEX = `<svg class="hex" viewBox="0 0 100 126"><path class="side" d="${roundHex(50, 67, 55, 0.2)}"/><path class="face" d="${roundHex(50, 57, 55, 0.2)}"/><path class="well" d="${roundHex(50, 57, 43, 0.22)}"/><path class="lip" d="${roundHex(50, 57, 43, 0.22)}"/><path class="shine" d="M12 40 Q12 35 16 32.500 L34 22"/></svg>`;
 function explain() {
   const h = typeof HOW[L] === 'function' ? HOW[L]() : HOW[L]; $('howTitle').textContent = h.title; $('howGo').textContent = h.go; $('howSteps').innerHTML = h.steps.map(s => `<li><span>${s}</span></li>`).join('');
@@ -322,7 +322,7 @@ function explain() {
   openOverlay('howto'); $('howGo').focus({ preventScroll: true });
   if (!calm) gsap.from('#howDemo .tile', { scale: 0, duration: 0.4, stagger: 0.14, delay: 0.3, ease: 'back.out(2)', clearProps: 'transform' });
 }
-function explained() { closeOverlay('howto'); if (teaching()) learn(450); else coach(tip(L), 9); }
+function explained() { closeOverlay('howto'); if (teaching()) learn(450); else { coach(tip(L), 9); setTimeout(showPairs, 450); } }
 $('howGo').onclick = () => { Sound.click(); explained(); };
 let learnTimer;
 const learn = ms => { clearTimeout(learnTimer); if (teaching()) learnTimer = setTimeout(lesson, ms); };
@@ -348,37 +348,58 @@ function lesson() {
   const p = local(slots[f].querySelector('.pic')), b = local(tiles[lv.solution[f]]), h = document.createElement('div'); h.className = 'hand'; h.innerHTML = icon('hand'); $('fxFruit').append(h);
   handTween = gsap.timeline({ repeat: -1, repeatDelay: 0.5 }).fromTo(h, { x: p.x - 18, y: p.y + 4, autoAlpha: 0, scale: 1.25 }, { autoAlpha: 1, scale: 1, duration: 0.35 }).to(h, { x: b.x - 18, y: b.y - 2, duration: 1.1, ease: 'power2.inOut' }).to(h, { autoAlpha: 0, scale: 1.2, duration: 0.3 }, '+=.15');
 }
-function stopHand() { if (handTween) handTween.kill(); handTween = null; document.querySelectorAll('.hand').forEach(h => h.remove()); }
+function stopHand() { untie(); if (handTween) handTween.kill(); handTween = null; document.querySelectorAll('.hand').forEach(h => h.remove()); }
 
 /* ---------- Linked Fruits (level 101 and up) ----------
-   Pairs of fruits that must end on tiles sharing an edge. Both carry a chain with the first letter of the partner. As soon as one of them stands
-   on the board, every free tile beside it is marked for the other one; when that one lands, the chain closes. All of it is drawn from `pos`
-   alone, so Undo, Restart and taking fruits back need nothing special. */
-const KIN = ['#7446c9', '#d63a78', '#1f74cf', '#0d857b', '#b85510', '#7a5138'], kin = f => KIN[lv.links.findIndex(p => p.includes(f)) % KIN.length];
-const tag = f => mate[f] >= 0 ? `<b class="tag2" style="--k:${kin(f)}">${icon('chain')}${nameOf(mate[f])[0]}</b>` : '';
+   Pairs of fruits that must end on tiles sharing an edge. A pair has a number and a colour of its own, and wears them everywhere: on two frames in
+   the tray, around the first fruit on the board, on every free tile beside it (with a see-through picture of the partner), and on the chain that
+   closes in the end. All of it is drawn from `pos` alone, so Undo, Restart and taking fruits back need nothing special. */
+const KIN = ['#1473e6', '#e3237f', '#0f8a45', '#7c3aed', '#e25a00', '#8a4b2a'], pairOf = f => lv.links.findIndex(p => p.includes(f)), kin = f => KIN[pairOf(f) % KIN.length];
+const tag = (f, done) => mate[f] >= 0 ? `<b class="tag2${done ? ' done' : ''}" style="--k:${kin(f)}">${icon(done ? 'tick' : 'chain')}<u>${pairOf(f) + 1}</u></b>` : '';
 const spotOf = (x, y) => `left:${(x - origin[0]) * W1}px;top:${(y - origin[1] - 0.02) * W1}px`;
+const FRAME = `<svg viewBox="0 0 100 114"><path d="${roundHex(50, 57, 49, 0.2)}"/></svg>`;
+const markOf = (fs, now) => `${FRAME}<i>${FRAME}</i><span class="n${fs.length}">${fs.map(f => `<em><img src="${src(f)}" alt="">${tag(f)}</em>`).join('')}</span>`;
 function drawLinks() {
-  const box = $('links'); if (!box || !W1) return; const held = drag && drag.on ? drag.f : selected, marks = {}; let h = '';
-  pieces.forEach(p => { if (p) { p.classList.remove('tied'); const t = p.querySelector('.tag2'); if (t) t.remove(); } });
-  slots.forEach((s, f) => s.classList.toggle('kin', held >= 0 && mate[held] === f));
+  const box = $('links'), low = $('linksLow'); if (!box || !W1) return; const held = drag && drag.on ? drag.f : selected, marks = {}; let h = '', u = '';
+  slots.forEach((s, f) => { if (mate[f] < 0) return; const both = pos[f] >= 0 && pos[mate[f]] >= 0, t = s.querySelector('.tag2');
+    s.classList.toggle('paired', both); s.classList.toggle('call', pos[f] < 0 && pos[mate[f]] >= 0); s.classList.toggle('kin', held >= 0 && mate[held] === f && pos[f] < 0);
+    if (t.classList.contains('done') !== both) t.outerHTML = tag(f, both); });
   lv.links.forEach(([a, b], i) => {
     if (pos[a] >= 0 && pos[b] >= 0) {
-      const [x, y] = centre(pos[a]), [u, v] = centre(pos[b]); h += `<div class="joint" data-pair="${i}" style="--k:${kin(a)};font-size:${W1}px;${spotOf((x + u) / 2, (y + v) / 2)};rotate:${Math.atan2(v - y, u - x)}rad"><i><s></s><s></s></i></div>`;
+      const [x, y] = centre(pos[a]), [v, w] = centre(pos[b]); h += `<div class="joint" data-pair="${i}" style="--k:${kin(a)};font-size:${W1}px;${spotOf((x + v) / 2, (y + w) / 2)};rotate:${Math.atan2(w - y, v - x)}rad"><i><s></s><s></s><s></s></i></div>`;
     } else if (pos[a] >= 0 || pos[b] >= 0) {
-      const f = pos[a] >= 0 ? a : b, p = pieces[f]; p.classList.add('tied'); p.style.setProperty('--k', kin(f)); p.insertAdjacentHTML('beforeend', tag(f));
-      adj[pos[f]].forEach(c => { if (!pos.includes(c)) (marks[c] = marks[c] || []).push(mate[f]); });
+      const f = pos[a] >= 0 ? a : b, at = `style="--k:${kin(f)};font-size:${W1}px;${spotOf(...centre(pos[f]))}"`; u += `<div class="tied" ${at}>${FRAME}</div>`; h += `<div class="tied top" ${at}>${tag(f)}</div>`;
+      adj[pos[f]].forEach(c => { if (!pos.includes(c) && !(hinted && hinted.c === c)) (marks[c] = marks[c] || []).push(mate[f]); });
     }
   });
-  for (const c in marks) h += `<div class="mark${marks[c].includes(held) ? ' now' : ''}" data-cell="${c}" style="--k:${kin(marks[c].includes(held) ? held : marks[c][0])};font-size:${W1}px;${spotOf(...centre(+c))}"><svg viewBox="0 0 100 114"><path d="${roundHex(50, 57, 41, 0.22)}"/></svg><span>${marks[c].map(f => tag(mate[f])).join('')}</span></div>`;
-  box.innerHTML = h;
+  for (const c in marks) { const m = marks[c], now = m.includes(held); u += `<div class="mark${now ? ' now' : ''}" data-cell="${c}" style="--k:${kin(now ? held : m[0])};font-size:${W1}px;${spotOf(...centre(+c))}">${markOf(m)}</div>`; }
+  box.innerHTML = h; low.innerHTML = u;
 }
-/* the second fruit of a pair has landed: the two halves of the chain snap together */
+/* A chain is drawn for a moment from one fruit to its partner: in the tray when a level starts, and from the board to the tray when the first one is placed. */
+function tie(f, a, b, delay = 0) {
+  const w = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), bow = Math.min(90, Math.hypot(b.x - a.x, b.y - a.y) * 0.3), d = `M${a.x} ${a.y}Q${(a.x + b.x) / 2 + (Math.abs(b.x - a.x) < 40 ? bow : 0)} ${(a.y + b.y) / 2 - (Math.abs(b.x - a.x) < 40 ? 0 : bow)} ${b.x} ${b.y}`;
+  w.setAttribute('class', 'tie'); w.style.setProperty('--k', kin(f)); w.innerHTML = `<path class="edge" d="${d}"/><path class="line" d="${d}"/><path class="dots" d="${d}"/>`; $('fxFruit').append(w);
+  const line = [...w.children], n = line[0].getTotalLength(), id = `tie${f}`;
+  line.forEach((p, i) => { if (i < 2) p.style.strokeDasharray = n; }); gsap.set(line[2], { opacity: 0 });
+  gsap.timeline({ delay, onComplete: () => w.remove() }).fromTo(line.slice(0, 2), { strokeDashoffset: n }, { strokeDashoffset: 0, duration: calm ? 0.01 : 0.45, ease: 'power2.inOut' }).to(line[2], { opacity: 1, duration: 0.15 }).to(w, { opacity: 0, duration: 0.3 }, '+=0.75');
+}
+const untie = () => document.querySelectorAll('.tie').forEach(w => { gsap.killTweensOf([w, ...w.children]); w.remove(); });
+function showPairs() {
+  if (screen !== 'game' || busy || drag) return; untie();
+  lv.links.forEach(([a, b], i) => { if (pos[a] >= 0 || pos[b] >= 0) return; tie(a, local(slots[a].querySelector('.pic')), local(slots[b].querySelector('.pic')), i * 0.5);
+    [a, b].forEach(f => gsap.fromTo(slots[f], { scale: 1 }, { scale: 1.12, duration: 0.2, delay: i * 0.5 + (f === b ? 0.4 : 0), yoyo: true, repeat: 1, ease: 'sine.inOut', clearProps: 'transform' })); });
+}
+/* the second fruit of a pair has landed: the links slide together and snap, and a ring runs out from both fruits */
 function chainUp(f) {
-  const j = $('links').querySelector(`[data-pair="${lv.links.findIndex(p => p.includes(f))}"]`); if (!j) return; Sound.link(); buzz([10, 30, 16]);
-  const knot = j.firstChild, [l, r] = knot.children, p = local(j);       // the outer box holds the angle, the inner one moves FX.sparkle(p.x, p.y, 16, kin(f), 70);
-  gsap.fromTo(l, { x: -W1 * 0.5, autoAlpha: 0 }, { x: 0, autoAlpha: 1, duration: 0.24, ease: 'power3.in', clearProps: 'all' }); gsap.fromTo(r, { x: W1 * 0.5, autoAlpha: 0 }, { x: 0, autoAlpha: 1, duration: 0.24, ease: 'power3.in', clearProps: 'all' });
-  gsap.fromTo(knot, { scale: 1.7 }, { scale: 1, duration: 0.6, delay: 0.24, ease: 'elastic.out(1.2,.4)', clearProps: 'scale', immediateRender: false });
-  [f, mate[f]].forEach(x => pieces[x] && gsap.fromTo(pieces[x].firstChild, { rotation: x === f ? 9 : -9 }, { rotation: 0, duration: 0.6, delay: 0.24, ease: 'elastic.out(1.4,.35)', clearProps: 'rotation', immediateRender: false }));
+  const j = $('links').querySelector(`[data-pair="${pairOf(f)}"]`); if (!j) return; Sound.link(); buzz([10, 30, 16]);
+  const knot = j.firstChild, [l, m, r] = knot.children, p = local(j);       // the outer box holds the angle, the inner one moves
+  gsap.fromTo(l, { x: -W1 * 0.5, autoAlpha: 0 }, { x: 0, autoAlpha: 1, duration: 0.22, ease: 'power3.in', clearProps: 'all' }); gsap.fromTo(r, { x: W1 * 0.5, autoAlpha: 0 }, { x: 0, autoAlpha: 1, duration: 0.22, ease: 'power3.in', clearProps: 'all' });
+  gsap.fromTo(m, { scale: 0 }, { scale: 1, duration: 0.3, delay: 0.2, ease: 'back.out(3)', clearProps: 'all' });
+  gsap.fromTo(knot, { scale: 1.6 }, { scale: 1, duration: 0.55, delay: 0.22, ease: 'elastic.out(1.2,.4)', clearProps: 'scale', immediateRender: false });
+  setTimeout(() => { if (screen !== 'game' || !$('links')) return; FX.sparkle(p.x, p.y, 18, kin(f), 80);
+    [f, mate[f]].forEach(x => { if (pos[x] < 0) return; const ring = document.createElement('div'); ring.className = 'tied ring'; ring.style.cssText = `--k:${kin(f)};font-size:${W1}px;${spotOf(...centre(pos[x]))}`; ring.innerHTML = FRAME; $('board').append(ring);
+      gsap.fromTo(ring, { scale: 0.9, opacity: 1 }, { scale: 1.45, opacity: 0, duration: 0.55, ease: 'power2.out', onComplete: () => ring.remove() });
+      gsap.fromTo(slots[x].querySelector('.tag2'), { scale: 1.7 }, { scale: 1, duration: 0.6, ease: 'elastic.out(1.2,.4)', clearProps: 'transform' }); }); }, 210);
 }
 
 const snapshot = () => history.push(pos.slice());
@@ -404,12 +425,13 @@ function land(f, from) {
     })
     .fromTo(img, { scaleX: 1.28, scaleY: 0.7, transformOrigin: '50% 90%' }, { scaleX: 1, scaleY: 1, duration: 0.65, ease: 'elastic.out(1.2,.35)', clearProps: 'transform' });
   const m = mate[f], closed = m >= 0 && pos[m] >= 0; if (closed) setTimeout(() => { if (pos[f] >= 0 && pos[m] >= 0 && screen === 'game') chainUp(f); }, 190);
+  if (m >= 0 && !closed) setTimeout(() => { if (pos[f] >= 0 && pos[m] < 0 && screen === 'game' && !drag && !busy) { untie(); tie(f, local(pieces[f]), local(slots[m].querySelector('.pic'))); } }, 260);
   cheer(f);
   if (!pos.includes(-1)) win();
   else if (teaching()) learn(700);
   else if (!E.legalMoves(adj, pos, mate).length) coach('No fruit fits next to the path now. Drag one back to the tray, or tap Undo.');
   else if (closed) coach(`${nameOf(f)} and ${nameOf(m)} are linked!`, 2.5);
-  else if (m >= 0 && L < 104) coach(`${nameOf(m)} has to touch the ${nameOf(f)}. Keep one of the marked tiles free for it.`, 7);
+  else if (m >= 0 && L < 104) coach(`Now the ${nameOf(m)} has to touch the ${nameOf(f)}. Keep one of the glowing tiles free for it.`, 7);
   else coach('');
 }
 /* The spoken word also pops up, tilted, in the emptier top corner of the board. It never takes a touch, and is gone in under three seconds. */
@@ -518,7 +540,7 @@ addEventListener('pointermove', e => {
   if (!drag.on) {
     if (Math.hypot(dx, dy) < 7 || drag.f < 0) return;
     if (drag.locked) { gsap.fromTo(pieces[drag.f], { rotation: -8 }, { rotation: 0, duration: 0.5, ease: 'elastic.out(2,.25)' }); coach('Fruits on gold tiles are clues. They stay in place.', 3); drag = null; return; }
-    drag.on = true; stopHand(); selected = -1; refresh();
+    drag.on = true; stopHand(); untie(); selected = -1; refresh();
     const el = drag.board ? pieces[drag.f] : slots[drag.f].querySelector('.full'), r = local(el), w = W1 * 0.82; drag.el = el; el.style.visibility = 'hidden';
     const g = new Image(); g.src = src(drag.f); g.alt = ''; g.style.width = w + 'px'; $('fxFruit').append(g); drag.g = g; drag.w = w;
     gsap.set(g, { x: r.x - w / 2, y: r.y - w / 2, scale: r.w / w }); gsap.to(g, { scale: 1.12, duration: 0.2, ease: 'back.out(3)' });
