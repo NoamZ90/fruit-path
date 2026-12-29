@@ -30,6 +30,7 @@
     <linearGradient id="g-coin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3a1"/><stop offset=".5" stop-color="#ffcf33"/><stop offset="1" stop-color="#f79a12"/></linearGradient>
     <symbol id="i-coin" viewBox="0 0 48 48"><circle cx="24" cy="26" r="19.500" fill="#b4600a" stroke="#8a3d00" stroke-width="3"/><circle cx="24" cy="22.500" r="19.500" fill="url(#g-coin)" stroke="#8a3d00" stroke-width="3"/><path d="M24 9.500 35.300 16v13L24 35.500 12.700 29V16z" fill="#f6a51c" stroke="#d97f0c" stroke-width="2" stroke-linejoin="round"/><path d="M24 14.200c1.200-2.200 3.200-3 5.200-2.700-.2 2-1.700 3.700-4 4.100 3.900-.6 6.300 1.800 5.800 5.700-.5 4.300-3.300 8.200-7 7.300-3.700.9-6.500-3-7-7.300-.5-3.900 2.400-6.300 6.100-5.600z" fill="#fff6c4"/><path d="M9.500 18.500c1.600-5 5.200-8.300 9.500-9.300" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".9"/></symbol>
     <symbol id="i-shop" viewBox="0 0 48 48"><path d="M8 21h32l-3.200 17.200a4 4 0 0 1-4 3.300H15.200a4 4 0 0 1-4-3.300z" fill="currentColor"/><path d="M14 21 20 8M34 21 28 8" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M5 21h38" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><path d="M18 28v7M24 28v7M30 28v7" stroke="var(--hole,#ffe1ea)" stroke-width="3.500" stroke-linecap="round"/></symbol>
+    <symbol id="i-flame" viewBox="0 0 48 48"><path d="M25 3c2 8-3 11-7 16-1-3-1-5-1-7C10 17 6 23 6 30c0 9 8 15 18 15s18-6 18-15c0-10-8-13-9-21-2 2-3 4-3 7-1-6-2-10-5-13z" fill="#ff7a1f" stroke="#fff" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke"/><path d="M24 42c-6 0-10-3.500-10-9 0-4 3-7 6-11 1 3 2 4 4 5 0-3 0-5 2-8 2 6 8 8 8 14 0 5.500-4 9-10 9z" fill="#ffd23f"/><path d="M24 42c-3 0-5-2-5-5s3-4 4-8c3 3 6 5 6 8s-2 5-5 5z" fill="#fff6c8"/></symbol>
     <symbol id="i-lock" viewBox="0 0 48 48"><path d="M15 22v-6a9 9 0 0 1 18 0v6" fill="none" stroke="#fff" stroke-width="5.5"/><rect x="9" y="20" width="30" height="22" rx="7" fill="#fff"/><circle cx="24" cy="29.500" r="3.600" fill="#6d5a96"/><path d="M24 31v5.500" stroke="#6d5a96" stroke-width="3.600" stroke-linecap="round"/></symbol>
     <symbol id="i-undo" viewBox="0 0 48 48"><path d="M18 9 8 19l10 10M10 19h17a11 11 0 0 1 0 22h-7" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-restart" viewBox="0 0 48 48"><path d="M39 24a15 15 0 1 1-5-11.200M35 5v9h-9" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -74,10 +75,10 @@
     <div class="sky"></div>
     <header class="topbar">
       <button class="round lav" data-act="map" aria-label="Back to map"><svg><use href="#i-map"/></svg></button>
-      <div class="ribbon"><span id="levelName">Level 1</span></div>
+      <div class="ribbon"><svg class="fl" aria-hidden="true"><use href="#i-flame"/></svg><span id="levelName">Level 1</span><small id="hardTag">Super hard</small><svg class="fl" aria-hidden="true"><use href="#i-flame"/></svg></div>
       <button class="round lav" data-act="settings" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
     </header>
-    <div id="boardArea"><div id="board"></div><div id="shout" aria-hidden="true"></div></div>
+    <div id="boardArea"><div id="board"></div><div id="shout" aria-hidden="true"></div><div id="blaze" aria-hidden="true" hidden><svg><use href="#i-flame"/></svg><b>SUPER<br>HARD</b></div></div>
     <p id="coach" role="status"></p>
     <div class="tools">
       <button class="btn lav" id="undo"><svg><use href="#i-undo"/></svg>Undo</button>
