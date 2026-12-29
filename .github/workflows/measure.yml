@@ -11,4 +11,4 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - run: pip install -q playwright && python -m playwright install --with-deps webkit > /dev/null
-      - run: (python -m http.server 8150 >/dev/null 2>&1 &) ; sleep 2; python measure.py
+      - run: (python -m http.server 8150 --bind 127.0.0.1 >/dev/null 2>&1 &) ; sleep 4; curl -sI http://127.0.0.1:8150/ | head -1; python measure.py
