@@ -95,8 +95,9 @@ const Players = (() => {
       if (net) { if (dirty) await upload(); if (dirty) return false; Online.logout(); list = list.filter(p => p.id !== cur); } else flush();
       cur = null; write(); return true;
     },
-    needsMail: () => !!(net && cloud && get(cur) && get(cur).mail === false),   // someone from before e-mails were asked for
-    async email(m) { await Online.email(m); const p = get(cur); if (p) { p.mail = true; write(); } },
+    needsMail: () => !!(net && cloud && get(cur) && get(cur).mail === false),   // the server says there is no e-mail
+    async email(m) { await Online.email(m); const p = get(cur); if (p) { p.mail = !!m; write(); } },      // '' takes it back
+    hasMail: () => !!(get(cur) && get(cur).mail),
     recover: (name, code, pass) => Online.recover(name, code, pass),
     async protect(pass) { const p = get(cur); if (!p) return; p.lock = await lockOf(pass); p.at = Date.now(); write(); push(p, 0); },
     async create(name, fruit, save, pass, email) {
