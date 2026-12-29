@@ -98,6 +98,7 @@ const Players = (() => {
     needsMail: () => !!(net && cloud && get(cur) && get(cur).mail === false),   // the server says there is no e-mail
     async email(m, pass) { await Online.email(m, pass); const p = get(cur); if (p) { p.mail = !!m; write(); } },      // '' takes it back
     hasMail: () => !!(get(cur) && get(cur).mail),
+    mailCode: name => Online.mailCode(name),
     recover: (name, code, pass) => Online.recover(name, code, pass),
     async protect(pass) { const p = get(cur); if (!p) return; p.lock = await lockOf(pass); p.at = Date.now(); write(); push(p, 0); },
     async create(name, fruit, save, pass, email) {

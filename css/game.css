@@ -169,6 +169,7 @@ button.ribbon{height:50px;font-size:18px;align-content:center;gap:2px}button.rib
 .btn.wide{width:100%;height:54px;border-radius:27px;font-size:20px;margin-top:14px}
 #playerForm label[for],#playerForm legend{display:block;font-weight:700;font-size:16px;text-align:left;color:#5b4a78;padding:0;margin-bottom:5px}#playerForm fieldset{border:0;padding:0;margin:0;min-width:0}
 #playerName{width:100%;height:52px;padding:0 16px;border:3px solid var(--lav-b);border-radius:18px;background:#fff;font:700 20px/1 Baloo,sans-serif;color:#3f2f5e;user-select:text;-webkit-user-select:text}#playerName:focus{outline:none;border-color:#8262bd}
+#mailCode{height:48px;font-size:17px;margin-top:10px}#mailNote{min-height:20px;margin:8px 0 2px;font-size:14px;font-weight:600;line-height:1.35;color:#5d4b86;text-align:left}#mailNote:empty{display:none}
 #nameNote{min-height:22px;font-size:15px;font-weight:700;color:#a8264a;text-align:left}
 #fruitPick{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}#fruitPick label{position:relative;aspect-ratio:1;display:grid;place-items:center;border-radius:16px;background:#fff9;cursor:pointer}#fruitPick input{position:absolute;opacity:0}#fruitPick img{width:80%;height:80%;object-fit:contain;pointer-events:none}#fruitPick label:has(:checked){background:#fff;box-shadow:0 0 0 3px #7fc77f}#fruitPick label:has(:focus-visible){outline:3px solid #8262bd;outline-offset:2px}
 #keptWhere{margin-top:8px;font-size:14px;line-height:1.300;color:#6b5a86}

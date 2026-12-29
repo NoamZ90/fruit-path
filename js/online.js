@@ -36,6 +36,7 @@ const Online = (() => {
     async login(name, password) { const j = await act({ action: 'login', name, password, device: marks()[markOf(name)] }); keep(session(j)); mark(name, j.device); return this.pull(); },          // the server counts the tries
     async signup(name, password, fruit, save, email) { return (await act({ action: 'signup', name, password, fruit, save, email })).code; },
     async email(email, password) { await act({ action: 'email', email, password }, await token()); },
+    async mailCode(name) { await act({ action: 'mail-code', name }); },
     async recover(name, code, password) { return (await act({ action: 'recover', name, code, password })).code; },
     async pull() { const r = await mine(row() + '&select=name,fruit,save,mail_ok', { method: 'GET' }); if (!r || !r.length) throw fail('logged_out');
       const name = r[0].name; if (!marks()[markOf(name)]) token().then(t => act({ action: 'device' }, t)).then(j => mark(name, j.device)).catch(() => {});      // logged in before there were marks
