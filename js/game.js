@@ -48,14 +48,18 @@ let cameFrom = 0;                                                         // the
 function show(to, after) {
   const a = $(screen), b = $(to); if (to === screen) { after && after(); return; }
   if (endTrip) endTrip();
-  screen = to; b.hidden = false; gsap.killTweensOf([a, b]);
+  still(false); screen = to; b.hidden = false; ['menu', 'map', 'game'].forEach(i => { if ($(i) !== a && $(i) !== b) $(i).hidden = true; }); gsap.killTweensOf([a, b]);
   idles.forEach(t => t.paused(to !== 'menu')); if (to !== 'map') { clearTimeout(ahead); $('mapWorld').querySelectorAll('.fly').forEach(b => b.tween && b.tween.kill()); }
   if (to === 'map') { cameFrom = a.id === 'game' ? L : 0; buildMap(); cameFrom = 0; }
-  const fwd = ['menu', 'map', 'game'].indexOf(to) > ['menu', 'map', 'game'].indexOf(a.id);
   gsap.set(b, { zIndex: 2 }); gsap.set(a, { zIndex: 1 });
-  gsap.fromTo(b, { autoAlpha: 0, scale: fwd ? 0.92 : 1.08 }, { autoAlpha: 1, scale: 1, duration: 0.38, ease: 'power2.out', clearProps: 'transform,opacity,visibility', onComplete() { if (screen === to) { a.hidden = true; after && after(); } } });
-  gsap.to(a, { scale: fwd ? 1.1 : 0.94, duration: 0.38, ease: 'power2.out', clearProps: 'transform' });
+  /* A plain fade. Nothing is scaled, because a phone would have to draw the whole long map again for that; and what moves by itself holds still meanwhile. */
+  still(true); let gone = false; const fade = () => { if (gone || screen !== to) return; gone = true;
+    gsap.fromTo(b, { opacity: 0 }, { opacity: 1, duration: 0.3, ease: 'power1.out', clearProps: 'opacity,willChange', onComplete() { still(false); if (screen === to) { a.hidden = true; after && after(); } } }); };
+  gsap.set(b, { opacity: 0, willChange: 'opacity' }); if (to === 'map') whenDrawn().then(fade); else fade();
 }
+const still = on => app.classList.toggle('hold', on);
+/* the pictures of the map that are in view, decoded; half a second at most, so that a slow connection never keeps anybody waiting */
+const whenDrawn = (most = 0.5) => Promise.race([Promise.all([...$('mapWorld').querySelectorAll('img.art')].filter(onScreen).map(i => i.decode().catch(() => {}))), wait(most)]).then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
 function openOverlay(id) {
   const o = $(id); o.hidden = false;
   gsap.fromTo(o, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.2, clearProps: 'opacity,visibility' });
@@ -105,26 +109,27 @@ $('play').onclick = () => { Sound.click(); show('map'); };
 $('muteBtn').onclick = () => { save.mute = !save.mute; store(); applySound(); Sound.click(); };
 
 /* ---------- world map ---------- */
-const SVGNS = 'http://www.w3.org/2000/svg';
 const FAMILY = ['sage', 'honey', 'coral', 'rose', 'lav'];                // node colours change every five levels
 let pendingHop = 0;
-/* Smooth road through the world's points, with 25 evenly spaced level spots on it. */
+/* Smooth road through the world's points, with 25 evenly spaced level spots on it. Worked out in plain numbers: asking the browser for points along
+   a drawn path is slow in Safari, and this has to be ready within a frame when a world opens. */
 function roadOf(w) {
-  const W = WORLDS[w]; if (W.path) return W;
-  const P = W.road, p = document.createElementNS(SVGNS, 'path'); let d = `M${P[0]}`;
+  const W = WORLDS[w]; if (W.on) return W;
+  const P = W.road, raw = [P[0]], far = [0], N = 28;                          // short steps along every bend, with the distance walked so far
   for (let i = 0; i < P.length - 1; i++) {
-    const a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], e = P[Math.min(P.length - 1, i + 2)];
-    d += `C${b[0] + (c[0] - a[0]) / 6} ${b[1] + (c[1] - a[1]) / 6} ${c[0] - (e[0] - b[0]) / 6} ${c[1] - (e[1] - b[1]) / 6} ${c[0]} ${c[1]}`;
+    const a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], e = P[Math.min(P.length - 1, i + 2)], u = [0, 1].map(k => [b[k], b[k] + (c[k] - a[k]) / 6, c[k] - (e[k] - b[k]) / 6, c[k]]);
+    for (let s = 1; s <= N; s++) { const t = s / N, v = 1 - t, q = u.map(z => v * v * v * z[0] + 3 * v * v * t * z[1] + 3 * v * t * t * z[2] + t * t * t * z[3]), o = raw[raw.length - 1]; far.push(far[far.length - 1] + Math.hypot(q[0] - o[0], q[1] - o[1])); raw.push(q); }
   }
-  p.setAttribute('d', d); W.path = p; W.len = p.getTotalLength();
-  const M = W.pts = [], K = 1200; for (let k = 0; k <= K; k++) { const q = p.getPointAtLength(W.len * k / K); M.push([q.x, q.y]); }
-  const near = y => { let best = 0, bd = 1e9; W.pts.forEach((q, k) => { const g = Math.abs(q[1] - y); if (g < bd) { bd = g; best = k; } }); return best; };
+  W.len = far[far.length - 1];
+  W.on = l => { let lo = 0, hi = far.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (far[m] <= l) lo = m; else hi = m; } const f = Math.min(1, Math.max(0, (l - far[lo]) / (far[hi] - far[lo] || 1))); return { x: raw[lo][0] + (raw[hi][0] - raw[lo][0]) * f, y: raw[lo][1] + (raw[hi][1] - raw[lo][1]) * f }; };
+  const M = W.pts = [], K = 1200; for (let k = 0; k <= K; k++) { const q = W.on(W.len * k / K); M.push([q.x, q.y]); }
+  const near = y => { let best = 0, bd = 1e9; M.forEach((q, k) => { const g = Math.abs(q[1] - y); if (g < bd) { bd = g; best = k; } }); return best; };
   /* the same straight distance between every two neighbours, so that no two circles crowd each other in a bend */
-  const k0 = near(W.from), k1 = near(W.to), far = (a, b) => Math.hypot(M[a][0] - M[b][0], M[a][1] - M[b][1]);
-  const walk = gap => { const at = [k0]; for (let k = k0; k <= k1 && at.length < PER_WORLD; k++) if (far(k, at[at.length - 1]) >= gap) at.push(k); return at; };
+  const k0 = near(W.from), k1 = near(W.to), gapOf = (a, b) => Math.hypot(M[a][0] - M[b][0], M[a][1] - M[b][1]);
+  const walk = gap => { const at = [k0]; for (let k = k0; k <= k1 && at.length < PER_WORLD; k++) if (gapOf(k, at[at.length - 1]) >= gap) at.push(k); return at; };
   let lo = 20, hi = 600; for (let i = 0; i < 30; i++) { const mid = (lo + hi) / 2; if (walk(mid).length === PER_WORLD) lo = mid; else hi = mid; }
   W.at = walk(lo).map(k => W.len * k / K);
-  W.spots = W.at.map(l => { const q = p.getPointAtLength(l); return [q.x, q.y]; });
+  W.spots = W.at.map(l => { const q = W.on(l); return [q.x, q.y]; });
   return W;
 }
 const onScreen = el => { const v = $('mapScroll').getBoundingClientRect(), r = el.getBoundingClientRect(); return r.bottom > v.top && r.top < v.bottom; };
@@ -141,6 +146,9 @@ function fetchAhead() {
   clearTimeout(ahead); const nx = world + 1; if (!worldBuilt(nx) || !('serviceWorker' in navigator && navigator.serviceWorker.controller)) return;
   ahead = setTimeout(() => { if (screen === 'map') [...WORLDS[nx].art, WORLDS[nx].scene].forEach(u => fetch(u, { priority: 'low' }).catch(() => {})); }, 5000);
 }
+/* The map behind the Play button: its pictures are decoded while the start screen is shown, and kept, so that the map opens at once. */
+let warm = [];
+function warmUp() { if (screen !== 'menu') return; warm = WORLDS[world].art.map(u => { const i = new Image(); i.src = u; i.decode().catch(() => {}); return i; }); roadOf(world); }
 function buildMap() {
   const w = world, W = roadOf(w), el = $('mapWorld'), sc = $('mapScroll'), vw = app.clientWidth * W.zoom, k = vw / 960;
   const done = save.unlocked > lastOf(w), cur = Math.min(save.unlocked, lastOf(w)), ci = cur - firstOf(w), pc = (x, y) => `left:${x / 9.6}%;top:${y / W.h * 100}%`;
@@ -154,7 +162,7 @@ function buildMap() {
   W.spots.forEach(([x, y], i) => {
     const l = firstOf(w) + i, open = l <= save.unlocked, st = save.stars[l] || 0;
     const hard = SUPER_HARD.includes(l);
-    h += `<button class="node${hard ? ' hard' : ''} ${open ? FAMILY[Math.floor(i / 5)] : 'locked'}${l === cur && !done ? ' now' : ''}" data-level="${l}" style="${pc(x, y)}" aria-label="Level ${l}${hard ? ', super hard' : ''}${open ? `, ${st} of 3 stars` : ', locked'}"><div class="disc">${open ? `<span>${l}</span>` : icon('lock')}</div>${hard ? `<i class="hot">${icon('flame')}</i><em class="${(W.spots[i + 1] || W.exit)[0] > x ? 'l' : 'r'}">Super hard</em>` : ''}${open && st ? `<div class="st">${[0, 1, 2].map(j => icon(j < st ? 'star' : 'nostar')).join('')}</div>` : ''}</button>`;
+    h += `<button class="node${hard ? ' hard' : ''} ${open ? FAMILY[Math.floor(i / 5)] : 'locked'}${l === cur && !done ? ' now' : ''}" data-level="${l}" style="${pc(x, y)}" aria-label="Level ${l}${hard ? ', super hard' : ''}${open ? `, ${st} of 3 stars` : ', locked'}"><div class="disc">${open ? `<span>${l}</span>` : icon('lock')}</div>${hard ? `<img class="hot" src="img/flame.webp" alt="">` : ''}${open && st ? `<div class="st">${[0, 1, 2].map(j => icon(j < st ? 'star' : 'nostar')).join('')}</div>` : ''}</button>`;
   });
   const nx = WORLDS[w + 1], ready = done && worldBuilt(w + 1);
   h += `<div class="gate" style="${pc(...W.exit)}">${ready ? `<button class="btn sage" data-world="${w + 1}">${nx.name}</button>` : `<div class="sign">${nx ? nx.name : W.name}<small>${done ? nx ? 'Growing soon' : 'You did it all!' : `Finish level ${lastOf(w)}`}</small></div>`}</div>`;
@@ -175,7 +183,7 @@ function buildMap() {
   down.style.top = top + 'px';
   if (top + down.offsetHeight > row - 8) { if (clear + half <= view - 4) down.style.left = Math.min(view - half - 4, Math.max(mid, clear)) + side + 'px'; else down.style.top = row - 10 - down.offsetHeight + 'px'; }
   up.style.left = Math.min(view - up.offsetWidth / 2 - 8, Math.max(up.offsetWidth / 2 + 8, W.exit[0] * k - side)) + side + 'px';
-  const m = $('marker'), lift = W.node * 9.6 * 0.38, put = p => { m.style.left = p.x / 9.6 + '%'; m.style.top = (p.y - lift) / W.h * 100 + '%'; }, look = (y, at = 0.55) => { sc.scrollTop = Math.max(0, sky + y * k - sc.clientHeight * at); }, on = l => W.path.getPointAtLength(l);
+  const m = $('marker'), lift = W.node * 9.6 * 0.38, put = p => { m.style.left = p.x / 9.6 + '%'; m.style.top = (p.y - lift) / W.h * 100 + '%'; }, look = (y, at = 0.55) => { sc.scrollTop = Math.max(0, sky + y * k - sc.clientHeight * at); }, on = W.on;
   put(on(W.at[ci])); const last = cameFrom && worldOf(cameFrom) === w ? cameFrom - firstOf(w) : -1;
   if (last >= 0) look(W.spots[last][1], 0.5); else look(done && ready ? W.exit[1] + 200 : on(W.at[ci]).y);
   if (pendingHop && ci > 0 && !done) {            // walk the marker from the finished level to the new one
@@ -203,10 +211,9 @@ function travel(w) {
   const land = old0.cloneNode(false); [...old0.children].forEach(c => { if (c.tagName === 'svg' || onScreen(c)) land.append(c.cloneNode(true)); });     // only the part that is in view
   view.append($('mapSky').cloneNode(false), land); pane.append(view); old.append(pane, s.querySelector('header').cloneNode(true), $('shopBtn').cloneNode(true));
   old.classList.add('leaving'); old.inert = true; old.setAttribute('aria-hidden', 'true'); s.after(old); pane.scrollTop = at;   // it comes after the map in the page, so ids still find the real one
-  let over = false; const end = endTrip = () => { over = true; endTrip = null; gsap.killTweensOf(s, 'opacity'); s.style.opacity = s.style.zIndex = ''; old.remove(); };
-  s.style.zIndex = 3; s.style.opacity = 0; world = w; buildMap();
-  const ready = [...$('mapWorld').querySelectorAll('img.art')].filter(onScreen).map(i => i.decode().catch(() => {}));   // the pictures in view first, for a moment at most
-  Promise.race([Promise.all(ready), wait(1.2)]).then(() => { if (over) return; Sound.sparkle(); gsap.to(s, { opacity: 1, duration: 0.35, ease: 'power1.out', onComplete: end }); });
+  let over = false; const end = endTrip = () => { over = true; endTrip = null; gsap.killTweensOf(s, 'opacity'); s.style.opacity = s.style.zIndex = s.style.willChange = ''; still(false); old.remove(); };
+  s.style.zIndex = 3; s.style.opacity = 0; s.style.willChange = 'opacity'; still(true); world = w; buildMap();
+  whenDrawn(1.2).then(() => { if (over) return; Sound.sparkle(); gsap.to(s, { opacity: 1, duration: 0.3, ease: 'power1.out', onComplete: end }); });
   return true;
 }
 function listWorlds() {
@@ -987,7 +994,7 @@ Players.on(m => {                                                              /
 drawWho(); Players.connect(); const needs = () => !Players.cur() || !(Players.cur().lock || Players.net); if (needs()) setTimeout(() => { if (needs() && screen === 'menu' && $('players').hidden && $('settings').hidden) openPlayers(); }, 1100);
 
 /* ---------- start ---------- */
-applySound(); syncSettings(); setMood(world); showHints(); store();
+applySound(); syncSettings(); setMood(world); showHints(); store(); setTimeout(warmUp, 1500);
 ['pointerup', 'touchend', 'keydown'].forEach(ev => addEventListener(ev, () => Sound.start(), { passive: true }));
 document.addEventListener('visibilitychange', () => document.hidden ? Sound.suspend() : Sound.resume());
 /* iPhone browsers fire resize while scrolling, when their bars slide away. The map is drawn in percentages, so it only needs a rebuild when the width changes. */
