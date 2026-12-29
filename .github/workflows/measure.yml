@@ -1,0 +1,14 @@
+name: Measure
+on: { push: { branches: [measure] } }
+permissions: { contents: read }
+jobs:
+  m:
+    strategy: { fail-fast: false, matrix: { os: [macos-15, ubuntu-24.04] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q playwright && python -m playwright install --with-deps webkit > /dev/null
+      - run: (python -m http.server 8150 >/dev/null 2>&1 &) ; sleep 2; python measure.py
