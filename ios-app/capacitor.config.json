@@ -1,0 +1,11 @@
+{
+  "appId": "com.noamz90.fruitpath",
+  "appName": "Fruit Path",
+  "webDir": "www",
+  "backgroundColor": "#2fa9ea",
+  "loggingBehavior": "debug",
+  "ios": { "contentInset": "never", "scrollEnabled": false, "allowsLinkPreview": false, "webContentsDebuggingEnabled": false, "preferredContentMode": "mobile" },
+  "plugins": {
+    "SplashScreen": { "launchAutoHide": false, "backgroundColor": "#2fa9ea", "showSpinner": false }
+  }
+}
