@@ -48,6 +48,12 @@ button:focus-visible,input:focus-visible{outline:4px solid #fff;outline-offset:2
 button.ribbon{height:50px;font-size:18px;align-content:center;gap:2px}button.ribbon small{display:block;font:700 13px/1 Baloo,sans-serif;text-shadow:none}button.ribbon:active{transform:translateY(3px)}
 .starCount{height:44px;min-width:66px;padding:0 13px 0 7px;border-radius:22px;background:#fff;display:flex;align-items:center;gap:4px;font:400 19px/1 Titan,sans-serif;box-shadow:0 4px 0 #cbbce8,0 8px 12px #1b0f4a44}.starCount svg{width:30px;height:30px}
 
+/* the way between two worlds */
+#whoosh{position:absolute;inset:0;z-index:30;overflow:hidden}#whoosh[hidden]{display:none}#whoosh i{position:absolute;top:-6%;bottom:-6%;left:-32%;right:-32%;border-radius:22%/50%;will-change:transform}#whoosh i:nth-child(1){background:linear-gradient(#ffd9a8,#ffbd8f)}#whoosh i:nth-child(2){background:linear-gradient(#ffc7d9,#f7a3c0)}#whoosh i:nth-child(3){background:linear-gradient(#e9dcff,#c3a8f2)}
+#whoosh .lines,#whoosh .crew{position:absolute;inset:0;will-change:transform}#whoosh s{position:absolute;height:7px;border-radius:4px;background:linear-gradient(90deg,#fff0,#fffc,#fff0)}#whoosh s:nth-child(1){top:20%;left:5%;width:62%}#whoosh s:nth-child(2){top:38%;left:42%;width:50%;height:4px}#whoosh s:nth-child(3){top:63%;left:0;width:74%;height:5px}#whoosh s:nth-child(4){top:81%;left:30%;width:58%}
+#whoosh .crew img{position:absolute;width:min(21vw,110px);margin:-10vw 0 0 -10vw;animation:tumble .9s ease-in-out infinite alternate}@keyframes tumble{from{transform:translateY(-9px) rotate(-16deg)}to{transform:translateY(9px) rotate(16deg)}}
+#whoosh b{position:absolute;left:0;right:0;top:44%;text-align:center;font:400 clamp(34px,10.5vw,58px)/1 Titan,sans-serif;color:#fff;-webkit-text-stroke:9px #6f4fae;paint-order:stroke fill;will-change:transform}
+
 /* menu */
 #menu{align-items:center;justify-content:space-between;padding:calc(var(--top) + 5vh) 16px calc(var(--bot) + 30px)}
 #logo{position:relative;width:min(92%,430px);z-index:2}#logo svg{width:100%;height:auto;display:block;overflow:visible}
@@ -60,7 +66,7 @@ button.ribbon{height:50px;font-size:18px;align-content:center;gap:2px}button.rib
 #mapScroll{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:none}
 #mapScroll::-webkit-scrollbar{display:none}
 /* only what is on the screen moves: the rest of the long map stands still until it is scrolled into view */
-.leaving{z-index:2;pointer-events:none}.leaving *,.leaving ::before,.still,.still *,.still::before{animation:none!important}.hold *,.hold ::before,.hold ::after{animation-play-state:paused!important}
+.still,.still *,.still::before{animation:none!important}.hold *,.hold ::before,.hold ::after{animation-play-state:paused!important}
 
 #mapView{width:100%;overflow:hidden}#mapWorld{position:relative;width:calc(var(--zoom,1)*100%);margin-left:calc((1 - var(--zoom,1))*50%);overflow:hidden}#mapSky{height:0;width:calc(var(--zoom,1)*100%);margin:0 0 -1px calc((1 - var(--zoom,1))*50%);background:center bottom/100% auto no-repeat}#mapWorld>img.art{position:absolute;left:0;width:100%;height:calc(var(--sh) + 1px)}
 #mapWorld>svg.trail{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -244,8 +250,7 @@ button.ribbon{height:50px;font-size:18px;align-content:center;gap:2px}button.rib
 @media(max-height:640px),(max-width:345px){#howto .panel{padding:18px 18px 16px}#howto h2{font-size:25px;margin-bottom:9px}#howDemo{max-width:240px;margin-bottom:10px}#howSteps{gap:7px;margin-bottom:12px}#howSteps li{font-size:15.5px;line-height:1.27}}
 
 /* Linked Fruits. --k is the colour of the pair */
-.tag2{position:absolute;z-index:4;height:1.5em;padding:0 .42em 0 .22em;border-radius:.75em;display:flex;align-items:center;gap:.12em;background:linear-gradient(#ffffffb0,#fff0 60%),var(--k);color:var(--d);font:400 1em/1 Titan,sans-serif;box-shadow:0 0 0 .13em #fff,0 .18em .3em #3a245a40;pointer-events:none}.tag2 svg{width:1em;height:1em;flex:none}.tag2 .two{width:2em;height:.95em;overflow:visible}.tag2 u{text-decoration:none;font-size:1.12em}
-.tag2,.joint,.tied,.tie{--m:color-mix(in srgb,var(--k) 42%,#eef1f6);--s:color-mix(in srgb,var(--d) 34%,#b9bfcd)}
+.tag2{position:absolute;z-index:4;height:1.5em;padding:0 .42em 0 .22em;border-radius:.75em;display:flex;align-items:center;gap:.12em;background:linear-gradient(#ffffffb0,#fff0 60%),var(--k);color:var(--d);font:400 1em/1 Titan,sans-serif;box-shadow:0 0 0 .13em #fff,0 .18em .3em #3a245a40;pointer-events:none}.tag2 svg{width:1em;height:1em;flex:none}.tag2 img.two,.slot .tag2 img.two,.mark em .tag2 img.two,.tied .tag2 img.two{position:static;width:2.05em;height:.92em;margin:0 .1em 0 0;opacity:1;filter:none;transform:none;flex:none}.tag2 u{text-decoration:none;font-size:1.12em}
 /* in the tray: both fruits of a pair stand in the same frame */
 .slot.linked::after{content:'';position:absolute;z-index:-1;inset:-1px -1px -2px;border-radius:14px;background:color-mix(in srgb,var(--k) 34%,#fff);box-shadow:inset 0 0 0 2.5px var(--k),0 2px 4px #3a245a24}.slot.linked{z-index:0}
 .slot.linked .nm{position:relative;z-index:2}.slot.linked .pic{transform:translate(4%,7%) scale(.84)}
@@ -267,9 +272,8 @@ button.ribbon{height:50px;font-size:18px;align-content:center;gap:2px}button.rib
 .node .hot{position:absolute;left:-33.4%;top:-32%;width:164%;height:164%;max-width:none;pointer-events:none}
 /* Portals. --p is the colour of the portal */
 #beams,#gates{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}#beams{z-index:2}#gates{z-index:3}
-.beam path{fill:none;stroke-linecap:round}.beam .under{stroke:var(--e);stroke-width:.105}.beam .mid{stroke:var(--p);stroke-width:.068}.beam .dots{stroke:#fff;stroke-width:.024;stroke-dasharray:.02 .11}
-.beam.on .under{stroke-width:.24}.beam.on .mid{stroke-width:.17}.beam.on .dots{stroke-width:.06;stroke-dasharray:.02 .22;animation:flow .9s linear 2}
-.pgate .rim{fill:var(--p);stroke:var(--e);stroke-width:.014;stroke-linejoin:round}.pgate .top{fill:none;stroke:#fff;stroke-width:.022;stroke-linecap:round;opacity:.8}.pgate.on .rim{fill:color-mix(in srgb,var(--p) 65%,#fff)}
+.beam path{fill:none;stroke-linecap:round}.beam .under{stroke:var(--e);stroke-width:.09;opacity:.5}.beam .mid{stroke:var(--p);stroke-width:.078}.beam .lit{stroke:#fff;stroke-width:.012;opacity:.6}.beam .dots{stroke:#fff;stroke-width:.03;stroke-dasharray:.001 .125}
+.beam.on .under{stroke-width:.21;opacity:.7}.beam.on .mid{stroke-width:.185}.beam.on .lit{stroke-width:.03}.beam.on .dots{stroke-width:.065;stroke-dasharray:.001 .24;animation:flow .9s linear 2}
 #howDemo .ports{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 /* on the board */
 #links,#linksLow{position:absolute;left:0;top:0;z-index:4;pointer-events:none}#linksLow{z-index:1}
@@ -281,7 +285,7 @@ button.ribbon{height:50px;font-size:18px;align-content:center;gap:2px}button.rib
 .mark span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}.mark em{position:relative;display:block;width:.6em;margin-top:-.02em}.mark em img{display:block;width:100%;opacity:.78}.mark .tag2{font-size:.2em;left:50%;translate:-50%;bottom:-.45em;width:max-content}
 .mark .n2 em{width:.42em}.mark .n3 em,.mark .n4 em{width:.3em}.mark .n2 .tag2,.mark .n3 .tag2,.mark .n4 .tag2{font-size:.16em}.mark .n2 em+em{margin-left:.02em}
 .mark{transition:opacity .35s}.mark.bye{opacity:0}.mark.now path{stroke-width:9}.mark.now em img{opacity:.85}
-.joint,.joint i{position:absolute;width:0;height:0}.joint .lnk{position:absolute;width:.37em;height:.238em;top:-.119em;filter:drop-shadow(0 .02em .015em #3a245a59)}.joint .lnk:nth-child(1){left:-.35em}.joint .lnk:nth-child(2){left:-.185em;z-index:1}.joint .lnk:nth-child(3){left:-.02em}
+.joint,.joint i{position:absolute;width:0;height:0}.joint img{position:absolute;max-width:none;filter:drop-shadow(0 .02em .015em #3a245a59)}.joint img:nth-child(1),.joint img:nth-child(3){width:.29em;height:.2em;top:-.1em}.joint img:nth-child(1){left:-.355em}.joint img:nth-child(3){left:.065em}.joint img:nth-child(2){width:.31em;height:.067em;left:-.155em;top:-.03em;z-index:1}
 .tie{position:absolute;inset:0;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 2px 2px #3a245a4d)}.tie path{fill:none}
 @media(prefers-reduced-motion:reduce){.mark>i,.slot.call .pic{animation:none}}
 
