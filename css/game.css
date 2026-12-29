@@ -11,6 +11,9 @@
 [hidden]{display:none!important}
 html,body{height:100%;overflow:hidden;overscroll-behavior:none;background:#2fa9ea}
 body{font:600 17px/1.35 Baloo,ui-rounded,'Trebuchet MS',sans-serif;color:var(--plum);position:fixed;inset:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+/* Saved to the iPhone home screen, the page is told a height that is short by the status bar, which left an empty strip at the bottom. The root adds it back,
+   but never grows beyond the real screen (100lvh). Fixed boxes are cut at the short edge, so the body is not fixed here. */
+@media(display-mode:standalone){html{position:relative;height:100%;min-height:min(100lvh,calc(100% + var(--top)))}body{position:absolute;inset:0;height:auto}}
 @media(min-width:561px){body::before{content:'';position:absolute;inset:-30px;background:url(../img/garden.webp) center/cover;filter:blur(16px)}}
 #app{position:relative;height:100%;max-width:560px;margin:auto;overflow:hidden;background:#5fd0f5;isolation:isolate}
 @media(min-width:561px){#app{box-shadow:0 0 60px #0b2c5a80}}

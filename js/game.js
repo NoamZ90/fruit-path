@@ -867,6 +867,7 @@ applySound(); syncSettings(); setMood(world); showHints(); store();
 ['pointerup', 'touchend', 'keydown'].forEach(ev => addEventListener(ev, () => Sound.start(), { passive: true }));
 document.addEventListener('visibilitychange', () => document.hidden ? Sound.suspend() : Sound.resume());
 /* iPhone browsers fire resize while scrolling, when their bars slide away. The map is drawn in percentages, so it only needs a rebuild when the width changes. */
+addEventListener('focusout', () => setTimeout(() => { if (scrollY && !/INPUT/.test((document.activeElement || {}).tagName)) scrollTo(0, 0); }, 60));      // the keyboard may push the page up; put it back
 let rz, lastW = innerWidth; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { layout(); if (innerWidth !== lastW) { lastW = innerWidth; if (screen === 'map') buildMap(); } }, 120); });
 (document.fonts && document.fonts.load ? document.fonts.load('120px Titan').catch(() => {}) : Promise.resolve()).then(drawLogo);
 /* A new version is fetched in the background. It takes over by itself on the start screen, or on coming back to the app, but never in the middle of a level or a form. */
