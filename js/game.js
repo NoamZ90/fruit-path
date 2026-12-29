@@ -153,7 +153,8 @@ function buildMap() {
   h += W.deco.map(([f, x, y], i) => `<div class="deco" style="${pc(x, y)}"><img src="${art(f)}" alt="" style="animation-delay:${-i * 0.45}s"></div>`).join('');
   W.spots.forEach(([x, y], i) => {
     const l = firstOf(w) + i, open = l <= save.unlocked, st = save.stars[l] || 0;
-    h += `<button class="node ${open ? FAMILY[Math.floor(i / 5)] : 'locked'}${l === cur && !done ? ' now' : ''}" data-level="${l}" style="${pc(x, y)}" aria-label="Level ${l}${open ? `, ${st} of 3 stars` : ', locked'}"><div class="disc">${open ? `<span>${l}</span>` : icon('lock')}</div>${open && st ? `<div class="st">${[0, 1, 2].map(j => icon(j < st ? 'star' : 'nostar')).join('')}</div>` : ''}</button>`;
+    const hard = SUPER_HARD.includes(l);
+    h += `<button class="node${hard ? ' hard' : ''} ${open ? FAMILY[Math.floor(i / 5)] : 'locked'}${l === cur && !done ? ' now' : ''}" data-level="${l}" style="${pc(x, y)}" aria-label="Level ${l}${hard ? ', super hard' : ''}${open ? `, ${st} of 3 stars` : ', locked'}"><div class="disc">${open ? `<span>${l}</span>` : icon('lock')}</div>${hard ? `<i class="hot">${icon('flame')}</i><em class="${(W.spots[i + 1] || W.exit)[0] > x ? 'l' : 'r'}">Super hard</em>` : ''}${open && st ? `<div class="st">${[0, 1, 2].map(j => icon(j < st ? 'star' : 'nostar')).join('')}</div>` : ''}</button>`;
   });
   const nx = WORLDS[w + 1], ready = done && worldBuilt(w + 1);
   h += `<div class="gate" style="${pc(...W.exit)}">${ready ? `<button class="btn sage" data-world="${w + 1}">${nx.name}</button>` : `<div class="sign">${nx ? nx.name : W.name}<small>${done ? nx ? 'Growing soon' : 'You did it all!' : `Finish level ${lastOf(w)}`}</small></div>`}</div>`;
@@ -226,7 +227,7 @@ if (!calm) { const p = document.createElement('div'); p.className = 'petals'; p.
 function local(el) { const a = app.getBoundingClientRect(), r = el.getBoundingClientRect(); return { x: r.left - a.left + r.width / 2, y: r.top - a.top + r.height / 2, w: r.width }; }
 
 /* ---------- puzzle ---------- */
-let L = 0, lv, adj, mate = [], n, pos, history, count, combo, streak, owed, backing, seconds, busy = false, pieces, tiles, slots, W1, selected = -1, hinted = null, handTween, coachTimer;
+let L = 0, lv, adj, touch, mate = [], n, pos, history, count, combo, streak, owed, backing, seconds, busy = false, pieces, tiles, slots, W1, selected = -1, hinted = null, handTween, coachTimer;
 const COACH = {
   3: 'A tile can look right and still block the path. Drag a fruit back to the tray to take it off.',
   4: 'Few clues. Count the empty tiles before you choose a way round.',
@@ -243,9 +244,14 @@ const COACH = {
   104: 'Fewer clues from here on. The linked fruits tell you the rest.',
   122: 'Two pairs at once! Each colour is a pair of its own.',
   125: 'The last level of Moonlit Grove. Finish it to open the next world!',
-  132: 'Three pairs. Take your time.',
-  126: 'Welcome to the Cloud Kingdom, high above the orchards.',
-  150: 'The last level of Cloud Kingdom. Take your time.',
+  126: 'Welcome to the Cloud Kingdom. Here the path can jump.',
+  128: 'A portal and a linked pair. Linked fruits really have to touch: a portal does not count.',
+  129: 'One board now, and the portal jumps from rim to rim.',
+  133: 'One gate stands between two tiles. The path cannot cross there, only jump.',
+  137: 'Two linked pairs and a portal. Each colour is a pair of its own.',
+  139: 'A second portal! Purple leads to purple, orange leads to orange.',
+  142: 'Two portals on one board. Which one comes first?',
+  150: 'Three portals and two pairs. The last level of Cloud Kingdom!',
 };
 function coach(text, hold) {
   clearTimeout(coachTimer); const c = $('coach'); if (!text) { c.classList.add('off'); return; }
@@ -258,7 +264,7 @@ function coach(text, hold) {
 const BOARDS = 'fruitpath.boards', whose = () => Players.cur() ? Players.cur().id : 'guest';
 const boards = () => { try { const b = JSON.parse(localStorage.getItem(BOARDS)); return b && typeof b === 'object' ? b : {}; } catch (e) { return {}; } };
 const keepBoards = b => { try { localStorage.setItem(BOARDS, JSON.stringify(b)); } catch (e) { /* storage blocked or full */ } };
-const signOf = d => JSON.stringify([d.cells, d.fixed, d.solution]).split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
+const signOf = d => JSON.stringify([d.cells, d.fixed, d.solution, ...(d.portals ? [d.portals] : [])]).split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
 function dropBoards(id) { const b = boards(); if (b[id]) { delete b[id]; keepBoards(b); } }
 function keepBoard() {
   if (!lv || !pos) return; const all = boards(), mine = (all[whose()] || []).filter(x => x.l !== L), on = pos.filter((c, f) => c >= 0 && !lv.fixed.includes(f)).length;
@@ -270,9 +276,9 @@ function keptBoard(l, d) {
   return k && k.sign === signOf(d) && good(k.pos) && k.pos.includes(-1) ? { ...k, history: (k.history || []).filter(good) } : null;
 }
 function startLevel(l) {
-  const def = { ...LEVELS[l - 1], links: E.linksOf(LEVELS[l - 1], l) }, check = E.validate(def);
+  const def = { portals: [], ...LEVELS[l - 1], links: E.linksOf(LEVELS[l - 1], l) }, check = E.validate(def);
   if (!check.ok) { console.error('Level ' + l, check.errors); return; }     // an unsolvable board is never shown
-  L = l; lv = def; n = def.cells.length; world = worldOf(l); setMood(world); adj = E.neighbours(def.cells); mate = E.partners(n, def.links); $('levelName').textContent = 'Level ' + l;
+  L = l; lv = def; n = def.cells.length; world = worldOf(l); setMood(world); ({ way: adj, touch } = E.maps(def)); mate = E.partners(n, def.links); $('levelName').textContent = 'Level ' + l; $('game').classList.toggle('hard', SUPER_HARD.includes(l)); $('blaze').hidden = true;
   Sound.hush(); unshout(); const kept = keptBoard(l, def); back = !!kept; count = { hints: kept ? kept.hints || 0 : 0, wrong: kept ? kept.wrong || 0 : 0 }; backing = !!(kept && kept.backing); seconds = kept ? kept.seconds || 0 : 0; $('game').hidden = false;
   resetBoard(kept); show('game', () => { layout(); enter(); });
   layout();
@@ -288,7 +294,7 @@ function resetBoard(kept) {
     t.innerHTML = HEX;
     B.append(t); tiles[i] = t;
   });
-  const p = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); p.setAttribute('class', 'path'); B.append(p); B.insertAdjacentHTML('beforeend', '<div id="linksLow"></div><div id="links"></div>');
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); p.setAttribute('class', 'path'); B.append(p); B.insertAdjacentHTML('beforeend', '<div id="linksLow"></div><svg id="beams"></svg><svg id="gates"></svg><div id="links"></div>');
   for (let f = 0; f < n; f++) if (pos[f] >= 0) addPiece(f);
   $('tray').className = n > 21 ? 'seven eight' : n > 12 ? 'seven' : n > 10 ? 'six' : '';
   $('tray').innerHTML = pos.map((c, f) => `<div class="slot${mate[f] >= 0 ? ' linked' : ''}" ${mate[f] >= 0 ? `style="--k:${kin(f)}"` : ''} role="button" tabindex="0" data-fruit="${f}" aria-label="${nameOf(f)}${mate[f] >= 0 ? ', linked to ' + nameOf(mate[f]) : ''}"><span class="pic"><img class="sil" src="${src(f)}" alt=""><img class="full" src="${src(f)}" alt="">${badge(f)}</span>${tag(f)}<span class="nm">${nameOf(f)}</span></div>`).join('');
@@ -298,11 +304,13 @@ const centre = c => { const [q, r] = lv.cells[c]; return [q + r / 2, r * 0.866];
 let origin = [0, 0];
 function layout() {
   if (!lv || $('game').hidden) return;
-  const P = lv.cells.map((_, i) => centre(i)), xs = P.map(p => p[0]), ys = P.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const P = lv.cells.map((_, i) => centre(i)), xs = P.map(p => p[0]), ys = P.map(p => p[1]), G = lv.portals.flat().map(gateAt),      // a gate on the rim sticks out a little
+    x0 = Math.min(...xs, ...G.map(g => g[0] + 0.33)), x1 = Math.max(...xs, ...G.map(g => g[0] - 0.33)), y0 = Math.min(...ys, ...G.map(g => g[1] + 0.4)), y1 = Math.max(...ys, ...G.map(g => g[1] - 0.4));
   const A = $('boardArea'), w = x1 - x0 + 1.06, h = y1 - y0 + 1.3;
   W1 = Math.floor(Math.min((A.clientWidth - 16) / w, (A.clientHeight - 10) / h, 118)); origin = [(x0 + x1) / 2, (y0 + y1) / 2 + 0.05];
   tiles.forEach((t, i) => { t.style.cssText = `width:${W1}px;height:${W1 * 1.26}px;left:${(P[i][0] - origin[0] - 0.5) * W1}px;top:${(P[i][1] - origin[1] - 0.57) * W1}px`; });
   const s = $('board').querySelector('.path'); s.setAttribute('viewBox', '0 0 1 1'); s.style.cssText = `width:${W1}px;height:${W1}px;left:0;top:0`;
+  ['beams', 'gates'].forEach(i => { $(i).setAttribute('viewBox', '0 0 1 1'); $(i).style.cssText = `width:${W1}px;height:${W1}px`; });
   pieces.forEach((p, f) => p && setPiece(f)); drawPath(); drawLinks();
 }
 function setPiece(f) { const [x, y] = centre(pos[f]), w = W1 * 0.7, p = pieces[f]; p.style.width = w + 'px'; p.style.fontSize = w * 0.3 + 'px'; p.style.left = (x - origin[0]) * W1 - w / 2 + 'px'; p.style.top = (y - origin[1] - 0.025) * W1 - w / 2 + 'px'; }
@@ -311,11 +319,12 @@ function addPiece(f) {
   $('board').append(p); pieces[f] = p; if (W1) setPiece(f); return p;
 }
 function drawPath() {
-  let d = ''; for (let f = 1; f < n; f++) if (pos[f] >= 0 && pos[f - 1] >= 0) { const a = centre(pos[f - 1]), b = centre(pos[f]); d += `M${a[0] - origin[0]} ${a[1] - origin[1] - 0.01}L${b[0] - origin[0]} ${b[1] - origin[1] - 0.01}`; }
-  $('board').querySelector('.path').innerHTML = d ? `<path class="casing" d="${d}"/><path class="core" d="${d}"/><path class="flow" d="${d}"/>` : '';
+  let d = ''; for (let f = 1; f < n; f++) if (pos[f] >= 0 && pos[f - 1] >= 0) { const a = centre(pos[f - 1]), b = centre(pos[f]); at = E.portalOf(lv.portals, pos[f - 1], pos[f]), line = (p, q) => { d += `M${p[0] - origin[0]} ${p[1] - origin[1] - 0.01}L${q[0] - origin[0]} ${q[1] - origin[1] - 0.01}`; };
+    if (at < 0) line(a, b); else { const [x, y] = lv.portals[at], there = x[0] === pos[f - 1]; line(a, gateAt(there ? x : y)); line(gateAt(there ? y : x), b); } }
+  $('board').querySelector('.path').innerHTML = d ? `<path class="casing" d="${d}"/><path class="core" d="${d}"/><path class="flow" d="${d}"/>` : ''; drawPortals();
 }
 function refresh() {
-  tiles.forEach((t, c) => { const f = pos.indexOf(c); t.className = 'tile' + (f >= 0 ? ' full' : selected >= 0 ? ' pick' : '') + (lv.fixed.includes(f) ? ' fixed' : ''); t.setAttribute('aria-label', f >= 0 ? nameOf(f) + (lv.fixed.includes(f) ? ', clue' : '') : 'Empty tile'); const g = t.querySelector('.ghost'); if (g) g.remove(); });
+  tiles.forEach((t, c) => { const f = pos.indexOf(c); t.className = 'tile' + (f >= 0 ? ' full' : selected >= 0 ? ' pick' : '') + (lv.fixed.includes(f) ? ' fixed' : ''); t.setAttribute('aria-label', (f >= 0 ? nameOf(f) + (lv.fixed.includes(f) ? ', clue' : '') : 'Empty tile') + lv.portals.map((p, i) => p.some(e => e[0] === c) ? `, ${PORTS[i][1]} portal` : '').join('')); const g = t.querySelector('.ghost'); if (g) g.remove(); });
   pieces.forEach(p => p && p.classList.remove('wrong'));
   slots.forEach((s, f) => { s.classList.toggle('used', pos[f] >= 0); s.classList.toggle('sel', f === selected); s.classList.remove('hinted'); });
   $('undo').disabled = !history.length; showHints(); drawPath(); drawLinks(); light(); keepBoard();
@@ -325,13 +334,20 @@ function enter() {
   gsap.from(tiles, { scale: 0, duration: 0.45, stagger: 0.03, ease: 'back.out(1.8)', clearProps: 'transform' });
   gsap.from(pieces.filter(Boolean), { scale: 0, y: -40, duration: 0.5, delay: 0.3, stagger: 0.07, ease: 'back.out(2)', clearProps: 'transform' });
   gsap.from(slots, { y: 60, autoAlpha: 0, duration: 0.4, stagger: 0.03, ease: 'back.out(1.6)', clearProps: 'transform,opacity,visibility' });
+  if (!back && SUPER_HARD.includes(L)) blaze();
   if (back) { coach('Your fruits are where you left them.', 4); learn(1200); }
   else if (HOW[L]) { coach(''); setTimeout(() => { if (screen === 'game' && HOW[L] && $('howto').hidden) explain(); }, 700); } else { coach(tip(L), 9); if (lv.links.length) setTimeout(showPairs, 1100); }
+}
+/* a super hard level announces itself: a flame, two words, and it is gone in under two seconds */
+function blaze() {
+  const el = $('blaze'), [fire, word] = el.children; el.hidden = false; gsap.killTweensOf([el, fire, word]); Sound.blaze(); buzz([30, 50, 60]);
+  gsap.timeline({ onComplete: () => { el.hidden = true; } }).fromTo(el, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.15 }).fromTo(fire, { scale: 0, y: 40 }, { scale: 1, y: 0, duration: 0.5, ease: 'back.out(2)' }, 0)
+    .fromTo(word, { scale: calm ? 1 : 2.4, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 0.35, ease: 'power3.in' }, 0.15).to(el, { autoAlpha: 0, scale: calm ? 1 : 1.12, duration: 0.3, ease: 'power1.in' }, 1.6).set(el, { scale: 1 });
 }
 function tip(l) {                                                         // the first time a fruit appears, it is introduced
   const had = LEVELS[l - 2].cells.length, now = LEVELS[l - 1].cells.length, add = FRUITS.slice(had, now).map(f => f.name);
   const best = Math.max(...LEVELS.slice(0, l - 1).map(v => v.cells.length)), hi = now > best && add.length ? `New fruit${add.length > 1 ? 's' : ''}: ${add.join(' and ')}!` : '';
-  const tied = E.linksOf(LEVELS[l - 1], l); return [hi, COACH[l], tied.length && `Linked: ${tied.map(p => p.map(nameOf).join(' + ')).join(', ')}.`].filter(Boolean).join(' ');
+  const tied = E.linksOf(LEVELS[l - 1], l); return [hi, SUPER_HARD.includes(l) && 'The hardest level of this world. Take your time!', COACH[l], tied.length && `Linked: ${tied.map(p => p.map(nameOf).join(' + ')).join(', ')}.`].filter(Boolean).join(' ');
 }
 /* Levels 1 and 2 teach the game. A card explains the goal, every fruit wears its first letter, and the next fruit, the fruits it has to touch
    and the tiles it may stand on light up. Level 1 shows each move with a hand; level 2 leaves the choice to the player. */
@@ -345,6 +361,10 @@ const HOW = [null,
 HOW[E.LINKS_FROM] = () => { const [a, b] = lv.links[0], A = nameOf(a), B = nameOf(b); return { title: 'Linked Fruits', go: 'Let me try',
   steps: [`<b>Same number, same colour.</b> <i>${A}</i> and <i>${B}</i> are a linked pair.`, '<b>They must touch.</b> In the end their tiles share an edge.', '<b>Place one, and tiles glow for a moment.</b> The partner may go on any of them. Pick it up to see them again.'],
   demo: [[1.7, 0, -1], [2.7, 0, -1], [2.2, 1, -1], [1.2, 1, -1]], extra: [[1.7, 0], [2.7, 0], [2.2, 1], [1.2, 1]].map(([x, y], i) => `<div class="${i ? 'mark' : 'tied'}" style="--k:${KIN[0]};font-size:19.6cqw;left:${(x + 0.55) / 5.1 * 100}%;top:${11.2 + y * 17}cqw">${i ? markOf([b]) : `${FRAME}<img src="${src(a)}" alt="">${tag(a)}`}</div>`).join('') }; };
+/* level 126 introduces the portals, on a small board of the card's own: nothing here says which fruits belong at the gates of the level */
+HOW[E.PORTALS_FROM] = () => ({ title: 'Portals', go: 'Let me try',
+  steps: ['<b>Two gates, one portal.</b> Gates of the same colour belong together.', '<b>The path goes in here and comes out there.</b> So the next letter may stand on the other side.', '<b>Follow the arrows.</b> They show the tile each gate opens to. The rest is for you to find out.'],
+  demo: [[0, 0, 0], [1, 0, 1], [3, 0, 2], [4, 0, 3]], extra: `<svg class="ports" viewBox="0 0 5.1 1.3">${beam([2.05, 0.57], [1, 0], [3.05, 0.57], [-1, 0], 0, 'on')}${gate([2.05, 0.57], 180, 0)}${gate([3.05, 0.57], 0, 0)}</svg>` });
 const HEX = `<svg class="hex" viewBox="0 0 100 126"><path class="side" d="${roundHex(50, 67, 55, 0.2)}"/><path class="face" d="${roundHex(50, 57, 55, 0.2)}"/><path class="well" d="${roundHex(50, 57, 43, 0.22)}"/><path class="lip" d="${roundHex(50, 57, 43, 0.22)}"/><path class="shine" d="M12 40 Q12 35 16 32.500 L34 22"/></svg>`;
 function explain() {
   const h = typeof HOW[L] === 'function' ? HOW[L]() : HOW[L]; $('howTitle').textContent = h.title; $('howGo').textContent = h.go; $('howSteps').innerHTML = h.steps.map(s => `<li><span>${s}</span></li>`).join('');
@@ -359,12 +379,12 @@ let learnTimer;
 const learn = ms => { clearTimeout(learnTimer); if (teaching()) learnTimer = setTimeout(lesson, ms); };
 const astray = () => pos.findIndex((c, f) => c >= 0 && c !== lv.solution[f]);
 /* the fruit to explain now: the one in the player's hand, or else the first one that can join the path */
-function nextFruit() { const held = drag && drag.on ? drag.f : selected; if (held >= 0) return held; if (astray() >= 0) return -1; const m = E.legalMoves(adj, pos, mate).map(x => x[0]); return m.length ? Math.min(...m) : -1; }
+function nextFruit() { const held = drag && drag.on ? drag.f : selected; if (held >= 0) return held; if (astray() >= 0) return -1; const m = E.legalMoves(adj, pos, mate, touch).map(x => x[0]); return m.length ? Math.min(...m) : -1; }
 function light() {
   document.querySelectorAll('#game .aim,#game .look,#game .next').forEach(e => e.classList.remove('aim', 'look', 'next')); if (!teaching() || busy) return;
   const f = nextFruit(); if (f < 0) return; const base = pos.slice(); base[f] = -1;
   slots[f].classList.add('next'); [f - 1, f + 1].forEach(g => { if (pieces[g] && pos[g] >= 0) pieces[g].classList.add('look'); });
-  tiles.forEach((t, c) => { if (E.canPlace(adj, base, f, c, mate)) t.classList.add('aim'); });
+  tiles.forEach((t, c) => { if (E.canPlace(adj, base, f, c, mate, touch)) t.classList.add('aim'); });
 }
 function lesson() {
   if (!teaching() || screen !== 'game' || busy || drag || selected >= 0 || !$('howto').hidden || !pos.includes(-1)) return;
@@ -385,7 +405,7 @@ function stopHand() { untie(); if (handTween) handTween.kill(); handTween = null
    Pairs of fruits that must end on tiles sharing an edge. A pair has a number and a colour of its own, and wears them everywhere: on two frames in
    the tray, around the first fruit on the board, for two seconds on every free tile beside it (with a see-through picture of the partner), and on the chain that
    closes in the end. All of it is drawn from `pos` alone, so Undo, Restart and taking fruits back need nothing special. */
-const KIN = ['#1473e6', '#e3237f', '#0f8a45', '#7c3aed', '#e25a00', '#8a4b2a'], pairOf = f => lv.links.findIndex(p => p.includes(f)), kin = f => KIN[pairOf(f) % KIN.length];
+const KIN = ['#1473e6', '#e3237f', '#0f8a45', '#7c3aed', '#e25a00', '#8a4b2a'], pairOf = f => lv.links.findIndex(p => p.includes(f)), kin = f => KIN[(pairOf(f) + (lv.portals.length ? 1 : 0)) % KIN.length];      // blue, purple and orange belong to the portals
 const tag = (f, done) => mate[f] >= 0 ? `<b class="tag2${done ? ' done' : ''}" style="--k:${kin(f)}">${icon(done ? 'tick' : 'chain')}<u>${pairOf(f) + 1}</u></b>` : '';
 const spotOf = (x, y) => `left:${(x - origin[0]) * W1}px;top:${(y - origin[1] - 0.02) * W1}px`;
 const FRAME = `<svg viewBox="0 0 100 114"><path d="${roundHex(50, 57, 49, 0.2)}"/></svg>`;
@@ -411,7 +431,7 @@ function drawLinks() {
     } else if (pos[a] >= 0 || pos[b] >= 0) {
       const f = pos[a] >= 0 ? a : b, at = `style="--k:${kin(f)};font-size:${W1}px;${spotOf(...centre(pos[f]))}"`; u += `<div class="tied" ${at}>${FRAME}</div>`; h += `<div class="tied top" ${at}>${tag(f)}</div>`;
       const rest = `${f}@${pos[f]}`, k = held === mate[f] ? rest + '+' : rest; seen[k] = linkSeen[k] || 0; if (k !== rest) seen[rest] = LINK_SHOW;
-      if (seen[k] < LINK_SHOW) adj[pos[f]].forEach(c => { if (!pos.includes(c) && !(hinted && hinted.c === c)) { (marks[c] = marks[c] || []).push(mate[f]); (from[c] = from[c] || []).push(k); } });
+      if (seen[k] < LINK_SHOW) touch[pos[f]].forEach(c => { if (!pos.includes(c) && !(hinted && hinted.c === c)) { (marks[c] = marks[c] || []).push(mate[f]); (from[c] = from[c] || []).push(k); } });
     }
   });
   for (const c in marks) { const m = marks[c], now = m.includes(held); u += `<div class="mark${now ? ' now' : ''}" data-cell="${c}" data-from="${from[c].join(' ')}" style="--k:${kin(now ? held : m[0])};font-size:${W1}px;${spotOf(...centre(+c))}">${markOf(m)}</div>`; }
@@ -444,15 +464,40 @@ function chainUp(f) {
       gsap.fromTo(slots[x].querySelector('.tag2'), { scale: 1.7 }, { scale: 1, duration: 0.6, ease: 'elastic.out(1.2,.4)', clearProps: 'transform' }); }); }, 210);
 }
 
+/* ---------- Portals (level 126 and up) ----------
+   Two gates, each on one edge of a tile. The path may go on from the tile of one gate to the tile of the other, as if they touched. The arrow of a gate
+   points into its own tile, which is the way the path comes out. A gate between two tiles closes that edge. Everything is drawn from `pos`, like the pairs. */
+const PORTS = [['#8a35e6', 'purple'], ['#f27a00', 'orange'], ['#1586ea', 'blue']];
+const heading = d => { const [q, r] = E.DIRS[d]; return [q + r / 2, r * 0.866]; }, gateAt = ([c, d]) => { const [x, y] = centre(c), [a, b] = heading(d); return [x + a / 2, y + b / 2]; };
+const shutAt = ([c, d]) => { const [q, r] = lv.cells[c], [a, b] = E.DIRS[d]; return lv.cells.some(([x, y]) => x === q + a && y === r + b); };
+/* a gate at (x, y) that opens towards `turn` degrees */
+const gate = ([x, y], turn, i, shut, on) => `<g class="pgate${on ? ' on' : ''}" data-port="${i}" style="--p:${PORTS[i][0]}" transform="translate(${x} ${y}) rotate(${turn}) scale(1.16)">${shut ? '<path class="wall" d="M0 -.27V.27"/><path class="wall in" d="M0 -.27V.27"/>' : ''}
+  <g class="ring"><ellipse class="rim" rx=".125" ry=".225"/><ellipse class="hole" rx=".088" ry=".185"/><path class="swirl" d="M.035 -.12Q-.06 -.03 .01 .03T-.03 .12"/></g><path class="way" d="M.075 -.1L.215 0L.075 .1Z"/></g>`;
+/* the dotted line between two gates: it leaves each one at the back */
+const beam = (a, out, b, back, i, cls) => { const k = 0.2 + Math.min(0.55, Math.hypot(a[0] - b[0], a[1] - b[1]) * 0.2), d = `M${a}C${[a[0] + out[0] * k, a[1] + out[1] * k]} ${[b[0] + back[0] * k, b[1] + back[1] * k]} ${b}`; return `<g class="beam ${cls}" style="--p:${PORTS[i][0]}"><path class="under" d="${d}"/><path class="dots" d="${d}"/></g>`; };
+function drawPortals() {
+  if (!W1 || !$('gates')) return; const at = e => gateAt(e).map((v, k) => v - origin[k]); let low = '', top = '';
+  lv.portals.forEach((p, i) => {
+    const [x, y] = p, f = pos.indexOf(x[0]), g = pos.indexOf(y[0]), on = f >= 0 && g >= 0 && Math.abs(f - g) === 1;
+    low += beam(at(x), heading(x[1]), at(y), heading(y[1]), i, on ? 'on' : ''); p.forEach(e => { const [a, b] = heading(E.opposite(e[1])); top += gate(at(e), Math.round(Math.atan2(b, a) * 180 / Math.PI), i, shutAt(e), on); });
+  });
+  if ($('beams').innerHTML !== low) $('beams').innerHTML = low; if (drawPortals.was !== top || !$('gates').firstChild) $('gates').innerHTML = drawPortals.was = top;
+}
+/* the path has gone through: both gates flare up */
+function warp(i) {
+  if (screen !== 'game' || !$('gates')) return; Sound.portal(); buzz([8, 40, 14]);
+  $('gates').querySelectorAll(`[data-port="${i}"] .ring`).forEach((r, k) => { const p = local(r); gsap.fromTo(r, { scale: 1.7 }, { scale: 1, duration: 0.7, delay: k * 0.12, ease: 'elastic.out(1.2,.4)', transformOrigin: '50% 50%', clearProps: 'all' }); setTimeout(() => FX.sparkle(p.x, p.y, 14, PORTS[i][0], 70), k * 120); });
+}
+
 const snapshot = () => history.push(pos.slice());
 /* Tries to put fruit f on cell c. `from` = where the dragged picture is now (app coordinates). */
 function tryPlace(f, c, from) {
   const was = pos[f]; let base = pos.slice(), lost = [];
   if (was >= 0) {                                 // moving a fruit that is already on the board
     base[f] = -1;
-    if (!E.canPlace(adj, base, f, c, mate)) { const r = E.removeFruit(pos, lv.fixed, f); base = r.pos; lost = r.removed.filter(x => x !== f); }
+    if (!E.canPlace(adj, base, f, c, mate, touch)) { const r = E.removeFruit(pos, lv.fixed, f); base = r.pos; lost = r.removed.filter(x => x !== f); }
   }
-  if (!E.canPlace(adj, base, f, c, mate)) { illegal(f, c, base); return false; }
+  if (!E.canPlace(adj, base, f, c, mate, touch)) { illegal(f, c, base); return false; }
   snapshot(); lost.forEach(x => sendHome(x)); base[f] = c; pos = base; selected = -1; hinted = null; stopHand();
   if (pieces[f]) pieces[f].remove(); addPiece(f); refresh(); land(f, from);
   return true;
@@ -468,10 +513,11 @@ function land(f, from) {
     .fromTo(img, { scaleX: 1.28, scaleY: 0.7, transformOrigin: '50% 90%' }, { scaleX: 1, scaleY: 1, duration: 0.65, ease: 'elastic.out(1.2,.35)', clearProps: 'transform' });
   const m = mate[f], closed = m >= 0 && pos[m] >= 0; if (closed) setTimeout(() => { if (pos[f] >= 0 && pos[m] >= 0 && screen === 'game') chainUp(f); }, 190);
   if (m >= 0 && !closed) setTimeout(() => { if (pos[f] >= 0 && pos[m] < 0 && screen === 'game' && !drag && !busy) { untie(); tie(f, local(pieces[f]), local(slots[m].querySelector('.pic'))); } }, 260);
+  const jump = [f - 1, f + 1].map(g => g >= 0 && g < n && pos[g] >= 0 ? E.portalOf(lv.portals, pos[f], pos[g]) : -1).find(i => i >= 0); if (jump !== undefined) setTimeout(() => warp(jump), 170);
   cheer(f);
   if (!pos.includes(-1)) win();
   else if (teaching()) learn(700);
-  else if (!E.legalMoves(adj, pos, mate).length) coach('No fruit fits next to the path now. Drag one back to the tray, or tap Undo.');
+  else if (!E.legalMoves(adj, pos, mate, touch).length) coach('No fruit fits next to the path now. Drag one back to the tray, or tap Undo.');
   else if (closed) coach(`${nameOf(f)} and ${nameOf(m)} are linked!`, 2.5);
   else if (m >= 0 && L < 104) coach(`Now the ${nameOf(m)} has to touch the ${nameOf(f)}. Keep a tile beside it free.`, 7);
   else coach('');
@@ -512,7 +558,8 @@ function illegal(f, c, base) {
   gsap.fromTo(t, { x: -5 }, { x: 0, duration: 0.45, ease: 'elastic.out(2,.22)', clearProps: 'transform' });
   const near = [f - 1, f + 1].filter(g => g >= 0 && g < n), on = near.filter(g => base[g] >= 0);
   const m = mate[f], apart = m >= 0 && base[m] >= 0 && E.canPlace(adj, base, f, c);          // fine for the alphabet, but not for the chain
-  coach(base.includes(c) ? 'That tile is taken.' : apart ? `${nameOf(f)} is linked to ${nameOf(m)}. They have to touch.` : on.length ? `${nameOf(f)} has to touch ${on.map(nameOf).join(' and ')}.` : `${nameOf(f)} has to wait for ${near.map(nameOf).join(' or ')}.`, 3.5);
+  const walled = lv.portals.length && on.some(g => !adj[c].includes(base[g]) && E.neighbours(lv.cells)[c].includes(base[g]));
+  coach(base.includes(c) ? 'That tile is taken.' : apart ? `${nameOf(f)} is linked to ${nameOf(m)}. They have to touch${adj[c].includes(base[m]) ? ', and a portal is not enough' : ''}.` : walled ? 'The path cannot cross where a portal stands. It has to go through.' : on.length ? `${nameOf(f)} has to touch ${on.map(nameOf).join(' and ')}${lv.portals.length ? ', or reach it through a portal' : ''}.` : `${nameOf(f)} has to wait for ${near.map(nameOf).join(' or ')}.`, 3.5);
 }
 /* a placed fruit flies back to its tray place */
 function sendHome(f, from) {
@@ -554,7 +601,7 @@ $('hint').onclick = () => {
   if (!hinted) {
     const S = lv.solution, wrong = pos.map((c, f) => f).filter(f => pos[f] >= 0 && pos[f] !== S[f]);
     if (wrong.length) hinted = { wrong: wrong.find(f => [f - 1, f + 1].some(g => g >= 0 && g < n && pos[g] === S[g])) ?? wrong[0] };
-    else { const m = E.legalMoves(adj, pos, mate).filter(([f, c]) => S[f] === c); m.sort((a, b) => E.legalMoves(adj, pos, mate).filter(x => x[0] === a[0]).length - E.legalMoves(adj, pos, mate).filter(x => x[0] === b[0]).length); hinted = { f: m[0][0], c: m[0][1] }; }
+    else { const m = E.legalMoves(adj, pos, mate, touch).filter(([f, c]) => S[f] === c); m.sort((a, b) => E.legalMoves(adj, pos, mate, touch).filter(x => x[0] === a[0]).length - E.legalMoves(adj, pos, mate, touch).filter(x => x[0] === b[0]).length); hinted = { f: m[0][0], c: m[0][1] }; }
     count.hints++; save.hints--; store(); gsap.fromTo('#hintLeft', { scale: 1.7 }, { scale: 1, duration: 0.6, ease: 'elastic.out(1.2,.4)', clearProps: 'transform' });
   }
   Sound.hint(); refresh();
@@ -633,7 +680,7 @@ async function win() {
   }
   await wait(0.45); if (L !== level || screen !== 'game') return;
   Sound.win(); FX.confetti(level % PER_WORLD ? 80 : 140); buzz([20, 50, 20, 50, 40]);
-  $('winTitle').textContent = ['', 'Path complete!', 'Lovely path!', 'Perfect path!'][earned];
+  $('winTitle').textContent = SUPER_HARD.includes(level) ? 'Super hard? Done!' : ['', 'Path complete!', 'Lovely path!', 'Perfect path!'][earned];
   $('winText').textContent = earned === 3 ? `Level ${level} finished with all three stars.` : earned === 2 ? 'Fewer wrong turns will earn the third star.' : 'You made it through. Replay any time for more stars.';
   $('winCoins').className = gain ? 'gain' : 'none'; $('winCoins').innerHTML = gain ? `${icon('coin')}<b>+${gain}</b>` : best === 3 ? 'All 300 coins of this level are yours already.' : `Beat your best of ${best} ${best === 1 ? 'star' : 'stars'} for more coins.`; $('winCoins').style.visibility = gain ? 'hidden' : '';
   $('winStars').innerHTML = [0, 1, 2].map(() => `<div>${icon('nostar')}</div>`).join('');
