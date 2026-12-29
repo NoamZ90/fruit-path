@@ -11,13 +11,13 @@ const Players = (() => {
   const plain = s => { const { tour, toured, ...rest } = s; return JSON.parse(JSON.stringify(tour ? { ...rest, ...tour } : rest)); };   // a preview is never saved as progress
   const sorted = o => o && typeof o === 'object' ? Object.keys(o).sort().reduce((r, k) => (r[k] = sorted(o[k]), r), {}) : o;
   const same = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
-  /* Two copies of one player: best stars, furthest level, fewest hints left. After "Erase progress" (a higher era) the erased copy wins. */
+  /* Two copies of one player: best stars, furthest level, every hint used on either. After "Erase progress" (a higher era) the erased copy wins. */
   const merge = (a, b, bNewer) => Purse.join(blend(a, b, bNewer), b, a);      // coins and collections follow the player whatever happens to the levels
   function blend(a, b, bNewer) {
     const ea = a.era || 0, eb = b.era || 0; if (ea !== eb) return ea > eb ? a : b;
     const out = bNewer ? { ...a, ...b } : { ...b, ...a }; out.stars = { ...a.stars };
     for (const l in b.stars) out.stars[l] = Math.max(out.stars[l] || 0, b.stars[l]);
-    out.unlocked = Math.max(a.unlocked, b.unlocked); out.hints = Math.min(a.hints, b.hints); return out;
+    out.unlocked = Math.max(a.unlocked, b.unlocked); return Object.assign(out, Purse.hintsLeft(a, b));
   }
   /* Passwords are never kept: only a salted, slow one-way hash, enough to tell whether a typed password is the right one. */
   const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''), ROUNDS = 210000;

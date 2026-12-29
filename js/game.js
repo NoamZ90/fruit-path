@@ -11,8 +11,7 @@ document.addEventListener('error', e => { const m = e.target.tagName === 'IMG' &
 
 /* ---------- saved progress ---------- */
 const KEY = 'fruitpath.v1';
-const START_HINTS = 3;                  // given once per player; nothing in the game adds more yet
-const fresh = () => ({ stars: {}, unlocked: 1, hints: START_HINTS, music: 0.5, sfx: 0.8, voice: 0.9, talk: true, mute: false, vib: true, tune: 2, paid: {}, skins: [], skin: '' });
+const fresh = () => ({ stars: {}, unlocked: 1, hints: START_HINTS, music: 0.5, sfx: 0.8, voice: 0.9, talk: true, mute: false, vib: true, tune: 2, paid: {}, skins: [], skin: '', more: 0 });
 let save = fresh();
 try { const had = JSON.parse(localStorage.getItem(KEY) || 'null');
   if (had) { save = Object.assign(fresh(), had); if (!had.tune && save.music < 0.35) save.music = 0.5; }   // first visit since the soundtrack was replaced: make it audible once
@@ -485,7 +484,7 @@ function showHints() { $('hintLeft').textContent = save.hints; $('hint').classLi
    It points at a fruit that blocks the path, or else shows one correct next tile. */
 $('hint').onclick = () => {
   if (busy || drag) return;
-  if (!hinted && save.hints < 1) { nudge($('hint')); coach('No hints left.', 3); return; }
+  if (!hinted && save.hints < 1) { nudge($('hint')); coach('No hints left. Buy one in the Fruit Shop.', 4); openShop(); return; }
   stopHand();
   if (!hinted) {
     const S = lv.solution, wrong = pos.map((c, f) => f).filter(f => pos[f] >= 0 && pos[f] !== S[f]);
@@ -646,7 +645,23 @@ const packOf = id => SKINS.find(s => s.id === id) || CLASSIC, owned = id => !id 
 const stateOf = s => save.skin === s.id ? 'on' : owned(s.id) ? 'owned' : Purse.coins(save) >= s.price ? 'can' : 'locked';
 const priceTag = s => `<span class="price">${icon('coin')}${thousands(s.price)}</span>`;
 /* Two shelves: everything there is, and the locker with the looks the player has. In the locker one tap puts a look on. */
-let locker = false;
+let locker = false, sureHint = false, sureTimer;
+/* Extra hints stand on top of the shop. Bought with two taps, like the collections. */
+function hintCard() {
+  const have = Purse.coins(save), can = have >= HINT_PRICE, left = HINT_PRICE - have, n = save.hints;
+  return `<div class="hintCard"><span class="bulb">${icon('bulb')}<b id="hintsHeld">${n}</b></span><span class="what"><b>Extra hint</b><span>You have ${n} ${n === 1 ? 'hint' : 'hints'}. A hint shows one right move, or a fruit that blocks the path.</span>${can
+    ? `<button class="btn ${sureHint ? 'coral' : 'honey'}" id="buyHint" aria-label="${sureHint ? 'Tap again to buy' : `Buy one hint for ${thousands(HINT_PRICE)} coins`}">${sureHint ? 'Tap again to buy' : `Buy for ${icon('coin')}${thousands(HINT_PRICE)}`}</button>`
+    : `<span class="foot"><span class="price">${icon('coin')}${thousands(HINT_PRICE)}</span><span class="saved"><i style="width:${Math.max(3, have / HINT_PRICE * 100)}%"></i><em>${thousands(left)} to go</em></span></span>`}</span></div>`;
+}
+function redrawHint() { const c = $('shopList').querySelector('.hintCard'); if (c) c.outerHTML = hintCard(); }
+function tapHint() {
+  clearTimeout(sureTimer); if (!sureHint) { sureHint = true; Sound.click(); redrawHint(); sureTimer = setTimeout(() => { sureHint = false; redrawHint(); }, 4000); return; }
+  sureHint = false; const next = Purse.buyHint(save); if (!next) return redrawHint();
+  save = next; store(); Players.confirm(); Sound.buy(); buzz([20, 40, 30]); drawCoins(); showHints(); drawShop(); coach('');
+  const from = local($('shop').querySelector('.coinPill svg')), b = $('shopList').querySelector('.bulb'), to = local(b);
+  if (!calm) for (let i = 0; i < 6; i++) { const c = document.createElement('div'); c.className = 'flyCoin'; c.innerHTML = icon('coin'); $('fxFruit').append(c); gsap.fromTo(c, { x: from.x - 14, y: from.y - 14, scale: 0.6 }, { x: to.x - 14, y: to.y - 14, scale: 1.1, rotation: 200, duration: 0.45, delay: i * 0.05, ease: 'power2.in', onComplete: () => c.remove() }); }
+  setTimeout(() => { if ($('shop').hidden) return; FX.sparkle(to.x, to.y, 20, '#ffe169', 100); const n = $('hintsHeld'); if (n) gsap.fromTo(n.parentNode, { scale: 1.3 }, { scale: 1, duration: 0.7, ease: 'elastic.out(1.2,.4)', clearProps: 'transform' }); }, calm ? 0 : 560);
+}
 function drawShop() {
   const have = Purse.coins(save), mine = [CLASSIC, ...SKINS.filter(s => owned(s.id))];
   $('tabAll').setAttribute('aria-selected', !locker); $('tabMine').setAttribute('aria-selected', locker); $('mineCount').textContent = mine.length; $('shopList').classList.toggle('mine', locker);
@@ -655,7 +670,7 @@ function drawShop() {
       + (mine.length < 2 ? '<p class="none">Collections you buy in the shop wait for you here.</p>' : '');
     return;
   }
-  $('shopList').innerHTML = [...SKINS.filter(s => !s.off || owned(s.id)), CLASSIC].map(s => {
+  $('shopList').innerHTML = hintCard() + [...SKINS.filter(s => !s.off || owned(s.id)), CLASSIC].map(s => {
     const st = stateOf(s), left = s.price - have, foot = st === 'on' ? '<span class="tag on">Equipped</span>' : st === 'owned' ? '<span class="tag">Owned</span>' : priceTag(s);
     return `<button class="pack ${s.id || 'classic'} ${st}" data-pack="${s.id}" aria-label="${s.name}, ${{ on: 'equipped', owned: 'owned', can: `${thousands(s.price)} coins, you can buy it`, locked: `${thousands(s.price)} coins, ${thousands(left)} to go` }[st]}">
       <span class="stage"><i class="awning"></i>${(TRIO[s.id] || TRIO['']).map(f => `<img src="${artIn(f, s.id)}" alt="">`).join('')}${st === 'locked' ? `<span class="lock">${icon('lock')}</span>` : ''}</span>
@@ -664,7 +679,7 @@ function drawShop() {
 }
 ['tabAll', 'tabMine'].forEach((t, i) => { $(t).onclick = () => { if (locker === !!i) return; locker = !!i; Sound.click(); drawShop(); $('shopList').scrollTop = 0; if (!calm) gsap.from($('shopList').children, { scale: 0.9, autoAlpha: 0, duration: 0.3, stagger: 0.03, ease: 'back.out(1.6)', clearProps: 'all' }); }; });
 function openShop() {
-  locker = false;
+  locker = sureHint = false;
   drawCoins(true); drawShop(); const o = $('shop'); o.hidden = false; $('shopList').scrollTop = 0;
   gsap.fromTo(o, { yPercent: 100 }, { yPercent: 0, duration: 0.42, ease: 'power3.out', clearProps: 'transform' });
   if (!calm) gsap.from([...$('shopList').children].slice(0, 4), { y: 70, autoAlpha: 0, duration: 0.5, delay: 0.15, stagger: 0.07, ease: 'back.out(1.5)', clearProps: 'all' });
@@ -686,7 +701,7 @@ function openPack(id) {
 function equip(id) {
   if (!owned(id)) return; save.skin = id; store(); reskin(); drawWho(); drawShop(); Sound.sparkle(); buzz(20);
 }
-$('shopList').addEventListener('click', e => { const c = e.target.closest('.pack'); if (!c) return;
+$('shopList').addEventListener('click', e => { if (e.target.closest('#buyHint')) return tapHint(); const c = e.target.closest('.pack'); if (!c) return;
   if (c.dataset.wear !== undefined) { const id = c.dataset.wear; if (id === save.skin) return Sound.click(); equip(id); const n = $('shopList').querySelector('.pack.on'), p = local(n); FX.sparkle(p.x, p.y, 18, '#fff6a0', 110); gsap.fromTo(n, { scale: 0.93 }, { scale: 1, duration: 0.5, ease: 'elastic.out(1.2,.5)', clearProps: 'transform' }); return; }
   Sound.click(); openPack(c.dataset.pack); });
 $('packGo').onclick = () => {
