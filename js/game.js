@@ -162,7 +162,7 @@ function buildMap() {
   W.spots.forEach(([x, y], i) => {
     const l = firstOf(w) + i, open = l <= save.unlocked, st = save.stars[l] || 0;
     const hard = SUPER_HARD.includes(l);
-    h += `<button class="node${hard ? ' hard' : ''} ${open ? FAMILY[Math.floor(i / 5)] : 'locked'}${l === cur && !done ? ' now' : ''}" data-level="${l}" style="${pc(x, y)}" aria-label="Level ${l}${hard ? ', super hard' : ''}${open ? `, ${st} of 3 stars` : ', locked'}"><div class="disc">${open ? `<span>${l}</span>` : icon('lock')}</div>${hard ? `<img class="hot" src="img/flame.webp" alt="">` : ''}${open && st ? `<div class="st">${[0, 1, 2].map(j => icon(j < st ? 'star' : 'nostar')).join('')}</div>` : ''}</button>`;
+    h += `<button class="node${hard ? ' hard' : ''} ${open ? FAMILY[Math.floor(i / 5)] : 'locked'}${l === cur && !done ? ' now' : ''}" data-level="${l}" style="${pc(x, y)}" aria-label="Level ${l}${hard ? ', super hard' : ''}${open ? `, ${st} of 3 stars` : ', locked'}"><div class="disc">${open ? `<span>${l}</span>` : icon('lock')}</div>${hard ? `<img class="hot" src="img/thorns.webp" alt="">` : ''}${open && st ? `<div class="st">${[0, 1, 2].map(j => icon(j < st ? 'star' : 'nostar')).join('')}</div>` : ''}</button>`;
   });
   const nx = WORLDS[w + 1], ready = done && worldBuilt(w + 1);
   h += `<div class="gate" style="${pc(...W.exit)}">${ready ? `<button class="btn sage" data-world="${w + 1}">${nx.name}</button>` : `<div class="sign">${nx ? nx.name : W.name}<small>${done ? nx ? 'Growing soon' : 'You did it all!' : `Finish level ${lastOf(w)}`}</small></div>`}</div>`;
@@ -345,10 +345,10 @@ function enter() {
   if (back) { coach('Your fruits are where you left them.', 4); learn(1200); }
   else if (HOW[L]) { coach(''); setTimeout(() => { if (screen === 'game' && HOW[L] && $('howto').hidden) explain(); }, 700); } else { coach(tip(L), 9); if (lv.links.length) setTimeout(showPairs, 1100); }
 }
-/* a super hard level announces itself: a flame, two words, and it is gone in under two seconds */
+/* a super hard level announces itself: a ring of thorns, two words, and it is gone in under two seconds */
 function blaze() {
-  const el = $('blaze'), [fire, word] = el.children; el.hidden = false; gsap.killTweensOf([el, fire, word]); Sound.blaze(); buzz([30, 50, 60]);
-  gsap.timeline({ onComplete: () => { el.hidden = true; } }).fromTo(el, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.15 }).fromTo(fire, { scale: 0, y: 40 }, { scale: 1, y: 0, duration: 0.5, ease: 'back.out(2)' }, 0)
+  const el = $('blaze'), [thorns, word] = el.children; el.hidden = false; gsap.killTweensOf([el, thorns, word]); Sound.blaze(); buzz([30, 50, 60]);
+  gsap.timeline({ onComplete: () => { el.hidden = true; } }).fromTo(el, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.15 }).fromTo(thorns, { scale: 0.3, rotation: calm ? 0 : -80 }, { scale: 1, rotation: 0, duration: 0.6, ease: 'back.out(1.6)' }, 0)
     .fromTo(word, { scale: calm ? 1 : 2.4, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 0.35, ease: 'power3.in' }, 0.15).to(el, { autoAlpha: 0, scale: calm ? 1 : 1.12, duration: 0.3, ease: 'power1.in' }, 1.6).set(el, { scale: 1 });
 }
 function tip(l) {                                                         // the first time a fruit appears, it is introduced

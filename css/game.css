@@ -256,15 +256,15 @@ button.ribbon{height:50px;font-size:18px;align-content:center;gap:2px}button.rib
 .slot.kin::after{background:color-mix(in srgb,var(--k) 62%,#fff)}
 /* a finished pair: a tick, and the frame steps back */
 .slot.paired::after{opacity:.2}.slot .tag2.done{opacity:1;background:color-mix(in srgb,var(--k) 55%,#fff)}
-/* Super hard levels: ember colours and a flame, on the map and in play */
-.ribbon .fl,#hardTag{display:none}#game.hard .ribbon{grid-template-columns:auto auto auto;gap:0 8px;height:50px;padding:0 15px;color:#fff;background:linear-gradient(#b32a50,#7a1539);box-shadow:inset 0 0 0 2px #ffffff80,0 5px 0 #4f0a26,0 9px 14px #3a245a40;text-shadow:0 2px 0 #8f1539}#game.hard .ribbon::before,#game.hard .ribbon::after{background:#641031}
-#game.hard .ribbon .fl{display:block;width:auto;height:42px;margin:-4px 0 0;grid-row:1/3}#game.hard .ribbon .fl:last-child{grid-column:3}#game.hard #levelName{grid-area:1/2;align-self:end}#game.hard #hardTag{display:block;grid-area:2/2;align-self:start;text-align:center;font:800 13px/1.1 Baloo,sans-serif;text-transform:uppercase;letter-spacing:.06em;color:#ffe9a8;text-shadow:0 1px 0 #8f1539}
+/* Super hard levels: berry red and a ring of thorns */
+#hardTag{display:none}#game.hard .ribbon{height:50px;padding:0 24px;color:#fff;background:linear-gradient(#b32a50,#7a1539);box-shadow:inset 0 0 0 2px #ffffff80,0 5px 0 #4f0a26,0 9px 14px #3a245a40;text-shadow:0 2px 0 #8f1539}#game.hard .ribbon::before,#game.hard .ribbon::after{background:#641031}
+#game.hard #levelName{grid-area:1/1;align-self:end}#game.hard #hardTag{display:block;grid-area:2/1;align-self:start;text-align:center;font:800 13px/1.1 Baloo,sans-serif;text-transform:uppercase;letter-spacing:.06em;color:#ffe9a8;text-shadow:0 1px 0 #8f1539}
 #game.hard .sky::after{content:'';position:absolute;inset:0;background:radial-gradient(120% 75% at 50% 38%,#ff6b4a1f,#a3194f8c)}
 #game.hard #tray{background:linear-gradient(#fff4ef,#ffc9bd);box-shadow:inset 0 0 0 3px #fff,inset 0 -6px 0 #f2a596,0 6px 0 #b23a5c,0 12px 18px #3a245a40}
-#blaze{position:absolute;inset:0;z-index:8;display:grid;place-content:center;justify-items:center;pointer-events:none}#blaze[hidden]{display:none}#blaze img{height:min(56vw,240px)}#blaze b{margin-top:-46px;position:relative;text-align:center;font:400 clamp(46px,15vw,76px)/.92 Titan,sans-serif;color:#fff;-webkit-text-stroke:10px #c41f49;paint-order:stroke fill;filter:drop-shadow(0 5px 0 #7d0f33)}
+#blaze{position:absolute;inset:0;z-index:8;display:grid;place-content:center;justify-items:center;pointer-events:none}#blaze[hidden]{display:none}#blaze img,#blaze b{grid-area:1/1;align-self:center}#blaze img{width:min(92vw,400px)}#blaze b{position:relative;text-align:center;font:400 clamp(46px,15vw,76px)/.92 Titan,sans-serif;color:#fff;-webkit-text-stroke:10px #c41f49;paint-order:stroke fill;filter:drop-shadow(0 5px 0 #7d0f33)}
 .node.hard{--a:#ffb27a;--b:#e2304f;--c:#8f1539;--i:#fff}.node.hard .disc{text-shadow:0 2px 0 #8f1539}.node.hard.locked{--a:#dcb9c6;--b:#a9607c;--c:#6f2f4b}.node.hard{z-index:1}
-/* the flame stands behind the number and rises over its edge */
-.node .hot{position:absolute;right:-17%;top:-52%;height:92%;width:auto}
+/* a ring of thorns grows around the button */
+.node .hot{position:absolute;left:-33.4%;top:-32%;width:164%;height:164%;max-width:none;pointer-events:none}
 /* Portals. --p is the colour of the portal */
 #beams,#gates{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}#beams{z-index:2}#gates{z-index:3}
 .beam path{fill:none;stroke-linecap:round}.beam .under{stroke:var(--e);stroke-width:.105}.beam .mid{stroke:var(--p);stroke-width:.068}.beam .dots{stroke:#fff;stroke-width:.024;stroke-dasharray:.02 .11}
