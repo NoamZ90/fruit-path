@@ -37,6 +37,7 @@ const applySound = () => { Sound.set({ music: save.music, sfx: save.sfx, voice: 
 $('haptic').setAttribute('switch', '');
 function buzz(ms) {
   if (!save.vib) return;
+  if (self.nativeBuzz) return nativeBuzz(ms);                              // inside the iPhone app
   if (navigator.vibrate) { try { navigator.vibrate(ms); } catch (e) { /* not allowed yet */ } }
   else $('haptic').parentNode.click();
 }
