@@ -47,7 +47,6 @@ let screen = 'menu';
 let cameFrom = 0;                                                         // the level the player has just left: the map opens on it
 function show(to, after) {
   const a = $(screen), b = $(to); if (to === screen) { after && after(); return; }
-  if (endTrip) endTrip();
   still(false); screen = to; b.hidden = false; ['menu', 'map', 'game'].forEach(i => { if ($(i) !== a && $(i) !== b) $(i).hidden = true; }); gsap.killTweensOf([a, b]);
   idles.forEach(t => t.paused(to !== 'menu')); if (to !== 'map') { clearTimeout(ahead); $('mapWorld').querySelectorAll('.fly').forEach(b => b.tween && b.tween.kill()); }
   if (to === 'map') { cameFrom = a.id === 'game' ? L : 0; buildMap(); cameFrom = 0; }
@@ -201,20 +200,29 @@ $('mapWorld').addEventListener('click', e => {
   if (l > save.unlocked) return nudge(nn.firstChild);
   Sound.click(); startLevel(l);
 });
-/* Moves the map straight to another world: the new map fades in on top of a still picture of the old one, so nothing behind them ever shows. A locked world is refused. */
-let endTrip = null;
+/* Moves the map to another world. A locked world is refused. */
+let trip = null;
 function travel(w) {
   if (!worldOpen(w) || !worldBuilt(w)) return false;
   if (screen !== 'map') { world = w; show('map'); return true; }
-  if (endTrip) endTrip();
-  const s = $('map'), at = $('mapScroll').scrollTop, old = s.cloneNode(false), pane = $('mapScroll').cloneNode(false), view = $('mapView').cloneNode(false), old0 = $('mapWorld');
-  const land = old0.cloneNode(false); [...old0.children].forEach(c => { if (c.tagName === 'svg' || onScreen(c)) land.append(c.cloneNode(true)); });     // only the part that is in view
-  view.append($('mapSky').cloneNode(false), land); pane.append(view); old.append(pane, s.querySelector('header').cloneNode(true), $('shopBtn').cloneNode(true));
-  old.classList.add('leaving'); old.inert = true; old.setAttribute('aria-hidden', 'true'); s.after(old); pane.scrollTop = at;   // it comes after the map in the page, so ids still find the real one
-  let over = false; const end = endTrip = () => { over = true; endTrip = null; gsap.killTweensOf(s, 'opacity'); s.style.opacity = s.style.zIndex = s.style.willChange = ''; still(false); old.remove(); };
-  s.style.zIndex = 3; s.style.opacity = 0; s.style.willChange = 'opacity'; still(true); world = w; buildMap();
-  whenDrawn(1.2).then(() => { if (over) return; Sound.sparkle(); gsap.to(s, { opacity: 1, duration: 0.3, ease: 'power1.out', onComplete: end }); });
+  if (trip) { trip.w = w; return true; }                                  // tapped again on the way: that is where it goes
+  trip = { w }; const side = w > world ? 1 : -1; still(true);
+  const arrive = () => { if (screen !== 'map') return Promise.resolve(); const to = trip.w; world = to; buildMap(); still(true); return whenDrawn(1.5).then(() => trip.w !== to ? arrive() : undefined); };
+  whoosh(side, WORLDS[w], arrive).then(() => { trip = null; still(false); });
   return true;
+}
+/* The way between two worlds: pastel sheets rush over the screen with some fruits in their wind, the next map is made ready behind them, and they rush on.
+   Whatever a phone needs for a new map happens while everything is covered, so it is never seen to stop. */
+function whoosh(side, W, work) {
+  const el = $('whoosh'), sheets = [...el.querySelectorAll('i')], word = el.querySelector('b'), crew = el.querySelector('.crew'), lines = el.querySelector('.lines'); el.hidden = false; el.dataset.side = side; word.textContent = W.name;
+  crew.innerHTML = [0, 5, 14, 22, 10].map((f, k) => `<img src="${art(f)}" alt="" style="left:${[8, 26, 47, 66, 82][k]}%;top:${[24, 66, 14, 74, 30][k]}%;animation-delay:${-k * 0.17}s">`).join('');
+  Sound.whoosh(); buzz([14, 40, 10]); const far = 135 * side, q = { ease: 'power3.out', duration: calm ? 0.2 : 0.42 };
+  if (calm) { gsap.set([...sheets, crew, lines], { xPercent: 0 }); gsap.fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.2 }); }
+  else { gsap.set(el, { opacity: 1 }); gsap.fromTo(sheets, { xPercent: far }, { xPercent: 0, stagger: 0.07, ...q }); gsap.fromTo(crew, { xPercent: far * 1.3 }, { xPercent: 0, duration: 0.62, delay: 0.08, ease: 'power3.out' }); gsap.fromTo(lines, { xPercent: far * 1.8 }, { xPercent: -far * 0.8, duration: 0.95, ease: 'power1.out' }); gsap.fromTo(word, { xPercent: 90 * side, opacity: 0 }, { xPercent: 0, opacity: 1, duration: 0.5, delay: 0.16, ease: 'back.out(1.5)' }); }
+  return wait(calm ? 0.22 : 0.54).then(() => Promise.all([work(), wait(0.24)])).then(() => { Sound.sparkle();
+    if (calm) return gsap.to(el, { opacity: 0, duration: 0.2 }).then(() => { el.hidden = true; });
+    gsap.to(word, { xPercent: -90 * side, opacity: 0, duration: 0.3, ease: 'power2.in' }); gsap.to(crew, { xPercent: -far * 1.3, duration: 0.5, ease: 'power2.in' });
+    return gsap.to(sheets.slice().reverse(), { xPercent: -far, duration: 0.46, stagger: 0.06, ease: 'power2.in' }).then(() => { el.hidden = true; }); });
 }
 function listWorlds() {
   $('worldList').innerHTML = WORLDS.map((W, w) => {
@@ -343,7 +351,7 @@ function enter() {
   gsap.from(slots, { y: 60, autoAlpha: 0, duration: 0.4, stagger: 0.03, ease: 'back.out(1.6)', clearProps: 'transform,opacity,visibility' });
   if (!back && SUPER_HARD.includes(L)) blaze();
   if (back) { coach('Your fruits are where you left them.', 4); learn(1200); }
-  else if (HOW[L]) { coach(''); setTimeout(() => { if (screen === 'game' && HOW[L] && $('howto').hidden) explain(); }, 700); } else { coach(tip(L), 9); if (lv.links.length) setTimeout(showPairs, 1100); }
+  else if (HOW[L]) { coach(''); setTimeout(() => { if (screen === 'game' && HOW[L] && $('howto').hidden) explain(); }, 700); } else { coach(tip(L), 9); if (lv.links.length) setTimeout(showPairs, 1500); }
 }
 /* a super hard level announces itself: a ring of thorns, two words, and it is gone in under two seconds */
 function blaze() {
@@ -367,7 +375,7 @@ const HOW = [null,
 /* level 101 introduces Linked Fruits with the pair of that very level */
 HOW[E.LINKS_FROM] = () => { const [a, b] = lv.links[0], A = nameOf(a), B = nameOf(b); return { title: 'Linked Fruits', go: 'Let me try',
   steps: [`<b>Same number, same colour.</b> <i>${A}</i> and <i>${B}</i> are a linked pair.`, '<b>They must touch.</b> In the end their tiles share an edge.', '<b>Place one, and tiles glow for a moment.</b> The partner may go on any of them. Pick it up to see them again.'],
-  demo: [[1.7, 0, -1], [2.7, 0, -1], [2.2, 1, -1], [1.2, 1, -1]], extra: [[1.7, 0], [2.7, 0], [2.2, 1], [1.2, 1]].map(([x, y], i) => `<div class="${i ? 'mark' : 'tied'}" style="${kinOf(0, 0)};font-size:19.6cqw;left:${(x + 0.55) / 5.1 * 100}%;top:${11.2 + y * 17}cqw">${i ? markOf([b]) : `${FRAME}${AROUND}<img src="${src(a)}" alt="">${tag(a)}`}</div>`).join('') }; };
+  demo: [[1.7, 0, -1], [2.7, 0, -1], [2.2, 1, -1], [1.2, 1, -1]], extra: [[1.7, 0], [2.7, 0], [2.2, 1], [1.2, 1]].map(([x, y], i) => `<div class="${i ? 'mark' : 'tied'}" style="${kinOf(0, 0)};font-size:19.6cqw;left:${(x + 0.55) / 5.1 * 100}%;top:${11.2 + y * 17}cqw">${i ? markOf([b]) : `${FRAME}${around(0)}<img src="${src(a)}" alt="">${tag(a)}`}</div>`).join('') }; };
 /* level 126 introduces the portals, on a small board of the card's own: nothing here says which fruits belong at the gates of the level */
 HOW[E.PORTALS_FROM] = () => ({ title: 'Portals', go: 'Let me try',
   steps: ['<b>A coloured side is a gate.</b> Two gates of the same colour are one portal.', '<b>The path goes in here and comes out there.</b> So the next letter may stand on the other side.', '<b>A gate belongs to the tile it lies on.</b> Which fruits stand there is for you to find out.'],
@@ -413,13 +421,14 @@ function stopHand() { untie(); if (handTween) handTween.kill(); handTween = null
    the tray, around the first fruit on the board, for two seconds on every free tile beside it (with a see-through picture of the partner), and on the chain that
    closes in the end. All of it is drawn from `pos` alone, so Undo, Restart and taking fruits back need nothing special. */
 /* one soft colour for every pair, and a dark one of the same family for its writing and edges. The metal of the chain is silver with a breath of it. */
-const KIN = [['#f3a9c4', '#8c3560'], ['#9fdcb4', '#2c6b48'], ['#a9c8f7', '#35538f'], ['#f6d57e', '#7d5a17'], ['#cdb4f3', '#5d3f97'], ['#f7ba96', '#8a4526']], pairOf = f => lv.links.findIndex(p => p.includes(f)), kin = f => KIN[pairOf(f) % KIN.length][0], kinOf = (f, i = pairOf(f)) => `--k:${KIN[i % KIN.length][0]};--d:${KIN[i % KIN.length][1]}`;
-const ring = '<svg class="lnk"><use href="#c-ring"/></svg>', bar = '<svg class="lnk"><use href="#c-bar"/></svg>', LINK = 25;
-/* a chain along points [x, y, angle]: whole links and links seen from the side, by turns */
-const chainAt = (pts, size) => { const put = (p, id) => `<use href="#${id}" x="-14" y="-9" width="28" height="18" transform="translate(${p[0].toFixed(3)} ${p[1].toFixed(3)}) rotate(${p[2].toFixed(1)}) scale(${size})"/>`; return pts.map((p, i) => i % 2 ? '' : put(p, 'c-ring')).join('') + pts.map((p, i) => i % 2 ? put(p, 'c-bar') : '').join(''); };
+const KIN = [['#f3a9c4', '#8c3560'], ['#9fdcb4', '#2c6b48'], ['#a9c8f7', '#35538f'], ['#f6d57e', '#7d5a17'], ['#cdb4f3', '#5d3f97'], ['#f7ba96', '#8a4526']], pairOf = f => lv.links.findIndex(p => p.includes(f)), hue = f => pairOf(f) % KIN.length, kin = f => KIN[hue(f)][0], kinOf = (f, i = pairOf(f)) => `--k:${KIN[i % KIN.length][0]};--d:${KIN[i % KIN.length][1]}`;
+const metal = (i, part = '') => `img/chain${i}${part}.webp`;
+/* a chain along points [x, y, angle], 12.5 units apart at size 1: whole links and links seen from the side, by turns */
+const chainAt = (pts, size, i) => { const put = (p, part, w, h) => `<image href="${metal(i, part)}" x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" transform="translate(${p[0].toFixed(2)} ${p[1].toFixed(2)}) rotate(${p[2].toFixed(1)}) scale(${size})"/>`; return pts.map((p, k) => k % 2 ? '' : put(p, '-ring', 21, 14.5)).join('') + pts.map((p, k) => k % 2 ? put(p, '-bar', 20, 4.4) : '').join(''); };
 /* the chain that lies around the tile of a fruit whose partner is still to come */
-const AROUND = (() => { const P = [...Array(6)].map((_, i) => { const a = Math.PI / 3 * i - Math.PI / 2; return [50 + 49 * Math.cos(a), 57 + 49 * Math.sin(a)]; }), pts = []; for (let i = 0; i < 6; i++) { const [a, b] = [P[i], P[(i + 1) % 6]], turn = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI; for (let k = 0; k < 4; k++) pts.push([a[0] + (b[0] - a[0]) * (k + 0.5) / 4, a[1] + (b[1] - a[1]) * (k + 0.5) / 4, turn]); } return `<svg class="loop" viewBox="0 0 100 114">${chainAt(pts, 0.98)}</svg>`; })();
-const tag = (f, done) => mate[f] >= 0 ? `<b class="tag2${done ? ' done' : ''}" style="${kinOf(f)}">${done ? icon('tick') : `<svg class="two" viewBox="-21 -9 42 18"><use href="#c-ring" x="-20.5" y="-9" width="28" height="18"/><use href="#c-ring" x="-7.5" y="-9" width="28" height="18"/></svg>`}<u>${pairOf(f) + 1}</u></b>` : '';
+const HEXWAY = (() => { const P = [...Array(6)].map((_, i) => { const a = Math.PI / 3 * i - Math.PI / 2; return [50 + 49 * Math.cos(a), 57 + 49 * Math.sin(a)]; }), pts = []; for (let i = 0; i < 6; i++) { const [a, b] = [P[i], P[(i + 1) % 6]], turn = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI; for (let k = 0; k < 4; k++) pts.push([a[0] + (b[0] - a[0]) * (k + 0.5) / 4, a[1] + (b[1] - a[1]) * (k + 0.5) / 4, turn]); } return pts; })();
+const around = i => `<svg class="loop" viewBox="0 0 100 114">${chainAt(HEXWAY, 1.02, i)}</svg>`;
+const tag = (f, done) => mate[f] >= 0 ? `<b class="tag2${done ? ' done' : ''}" style="${kinOf(f)}">${done ? icon('tick') : `<img class="two" src="${metal(hue(f))}" alt="">`}<u>${pairOf(f) + 1}</u></b>` : '';
 const spotOf = (x, y) => `left:${(x - origin[0]) * W1}px;top:${(y - origin[1] - 0.02) * W1}px`;
 const FRAME = `<svg viewBox="0 0 100 114"><path d="${roundHex(50, 57, 49, 0.2)}"/></svg>`;
 const markOf = (fs, now) => `${FRAME}<i>${FRAME}</i><span class="n${fs.length}">${fs.map(f => `<em><img src="${src(f)}" alt="">${tag(f)}</em>`).join('')}</span>`;
@@ -440,9 +449,9 @@ function drawLinks() {
     if (t.classList.contains('done') !== both) t.outerHTML = tag(f, both); });
   lv.links.forEach(([a, b], i) => {
     if (pos[a] >= 0 && pos[b] >= 0) {
-      const [x, y] = centre(pos[a]), [v, w] = centre(pos[b]); h += `<div class="joint" data-pair="${i}" style="${kinOf(a)};font-size:${W1}px;${spotOf((x + v) / 2, (y + w) / 2)};rotate:${Math.atan2(w - y, v - x)}rad"><i>${ring}${bar}${ring}</i></div>`;
+      const [x, y] = centre(pos[a]), [v, w] = centre(pos[b]); h += `<div class="joint" data-pair="${i}" style="${kinOf(a)};font-size:${W1}px;${spotOf((x + v) / 2, (y + w) / 2)};rotate:${Math.atan2(w - y, v - x)}rad"><i><img src="${metal(hue(a), '-ring')}" alt=""><img src="${metal(hue(a), '-bar')}" alt=""><img src="${metal(hue(a), '-ring')}" alt=""></i></div>`;
     } else if (pos[a] >= 0 || pos[b] >= 0) {
-      const f = pos[a] >= 0 ? a : b, at = `style="${kinOf(f)};font-size:${W1}px;${spotOf(...centre(pos[f]))}"`; u += `<div class="tied" ${at}>${FRAME}</div>`; h += `<div class="tied top" ${at}>${AROUND}${tag(f)}</div>`;
+      const f = pos[a] >= 0 ? a : b, at = `style="${kinOf(f)};font-size:${W1}px;${spotOf(...centre(pos[f]))}"`; u += `<div class="tied" ${at}>${FRAME}</div>`; h += `<div class="tied top" ${at}>${around(hue(f))}${tag(f)}</div>`;
       const rest = `${f}@${pos[f]}`, k = held === mate[f] ? rest + '+' : rest; seen[k] = linkSeen[k] || 0; if (k !== rest) seen[rest] = LINK_SHOW;
       if (seen[k] < LINK_SHOW) touch[pos[f]].forEach(c => { if (!pos.includes(c) && !(hinted && hinted.c === c)) { (marks[c] = marks[c] || []).push(mate[f]); (from[c] = from[c] || []).push(k); } });
     }
@@ -454,15 +463,15 @@ function drawLinks() {
 function tie(f, a, b, delay = 0) {
   const w = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), bow = Math.min(90, Math.hypot(b.x - a.x, b.y - a.y) * 0.3), d = `M${a.x} ${a.y}Q${(a.x + b.x) / 2 + (Math.abs(b.x - a.x) < 40 ? bow : 0)} ${(a.y + b.y) / 2 - (Math.abs(b.x - a.x) < 40 ? 0 : bow)} ${b.x} ${b.y}`;
   w.setAttribute('class', 'tie'); w.setAttribute('style', kinOf(f)); w.innerHTML = `<path d="${d}"/>`; $('fxFruit').append(w);
-  const p = w.firstChild, n = p.getTotalLength(), many = Math.max(3, Math.round(n / 11) | 1), step = n / (many - 1), pts = [...Array(many)].map((_, i) => { const q = p.getPointAtLength(i * step), r = p.getPointAtLength(Math.min(n, i * step + 1)), s = p.getPointAtLength(Math.max(0, i * step - 1)); return [q.x, q.y, Math.atan2(r.y - s.y, r.x - s.x) * 180 / Math.PI]; });
-  w.innerHTML = chainAt(pts, step / 12.5); const all = [...w.children], half = Math.ceil(many / 2), order = all.map((u, i) => i < half ? i * 2 : (i - half) * 2 + 1);
+  const p = w.firstChild, n = p.getTotalLength(), many = Math.max(3, Math.round(n / 15) | 1), step = n / (many - 1), pts = [...Array(many)].map((_, i) => { const q = p.getPointAtLength(i * step), r = p.getPointAtLength(Math.min(n, i * step + 1)), s = p.getPointAtLength(Math.max(0, i * step - 1)); return [q.x, q.y, Math.atan2(r.y - s.y, r.x - s.x) * 180 / Math.PI]; });
+  w.innerHTML = chainAt(pts, step / 12.5, hue(f)); const all = [...w.children], half = Math.ceil(many / 2), order = all.map((u, i) => i < half ? i * 2 : (i - half) * 2 + 1);
   gsap.timeline({ delay, onComplete: () => w.remove() }).fromTo(all, { opacity: 0 }, { opacity: 1, duration: 0.06, delay: i => calm ? 0 : order[i] * 0.45 / many }).to(w, { opacity: 0, duration: 0.3 }, '+=0.85');
 }
 const untie = () => document.querySelectorAll('.tie').forEach(w => { gsap.killTweensOf([w, ...w.children]); w.remove(); });
 function showPairs() {
   if (screen !== 'game' || busy || drag) return; untie();
   lv.links.forEach(([a, b], i) => { if (pos[a] >= 0 || pos[b] >= 0) return; tie(a, local(slots[a].querySelector('.pic')), local(slots[b].querySelector('.pic')), i * 0.5);
-    [a, b].forEach(f => gsap.fromTo(slots[f], { scale: 1 }, { scale: 1.12, duration: 0.2, delay: i * 0.5 + (f === b ? 0.4 : 0), yoyo: true, repeat: 1, ease: 'sine.inOut', clearProps: 'transform' })); });
+    [a, b].forEach(f => gsap.isTweening(slots[f]) || gsap.fromTo(slots[f], { scale: 1 }, { scale: 1.12, duration: 0.2, delay: i * 0.5 + (f === b ? 0.4 : 0), yoyo: true, repeat: 1, ease: 'sine.inOut', clearProps: 'transform' })); });
 }
 /* the second fruit of a pair has landed: the links slide together and snap, and a ring runs out from both fruits */
 function chainUp(f) {
@@ -480,15 +489,13 @@ function chainUp(f) {
 /* ---------- Portals (level 126 and up) ----------
    Two gates, each on one edge of a tile. The path may go on from the tile of one gate to the tile of the other, as if they touched. The arrow of a gate
    points into its own tile, which is the way the path comes out. A gate between two tiles closes that edge. Everything is drawn from `pos`, like the pairs. */
-const PORTS = [['#cdb0fa', '#8f69d1', 'purple'], ['#ffc48a', '#dd8a45', 'orange'], ['#a6d8fb', '#5a9fd6', 'blue']];
+const PORTS = [['#dcb0fc', '#a86fe0', 'purple'], ['#ffc08a', '#ee9140', 'orange'], ['#9dd5fe', '#4ea6ec', 'blue']];
 const heading = d => { const [q, r] = E.DIRS[d]; return [q + r / 2, r * 0.866]; }, gateAt = ([c, d]) => { const [x, y] = centre(c), [a, b] = heading(d); return [x + a / 2, y + b / 2]; };
 const portInk = i => `--p:${PORTS[i][0]};--e:${PORTS[i][1]}`;
-/* A gate is one side of its tile in another colour: exactly the piece of the rim between two corners, cut from the same rounded shape as HEX.
-   (x, y) is the middle of that edge, and the tile lies towards `turn` degrees. */
-const SIDE = 'M.0475 -.261Q.024 -.22 .024 -.165V.165Q.024 .22 .0475 .261L.148 .203Q.128 .168 .128 .12V-.12Q.128 -.168 .148 -.203Z';
-const gate = ([x, y], turn, i, on) => `<g class="pgate${on ? ' on' : ''}" data-port="${i}" style="${portInk(i)}" transform="translate(${x} ${y}) rotate(${turn})"><g class="ring"><path class="rim" d="${SIDE}"/><path class="top" d="M.056 -.15V.15"/></g></g>`;
+/* A gate is one side of its tile in another colour: it covers the rim between two corners. (x, y) is the middle of that edge, and the tile lies towards `turn` degrees. */
+const gate = ([x, y], turn, i, on) => `<g class="pgate${on ? ' on' : ''}" data-port="${i}" transform="translate(${x} ${y}) rotate(${turn})"><g class="ring"><image class="rim" href="img/gate${i}.webp" x=".016" y="-.282" width=".113" height=".564" preserveAspectRatio="none"/></g></g>`;
 /* The ribbon between two gates is the ribbon of the path in the colour of the portal: thin while it waits, as wide as the path once the fruits go through. */
-const beam = (a, out, b, back, i, cls) => { const k = 0.2 + Math.min(0.55, Math.hypot(a[0] - b[0], a[1] - b[1]) * 0.2), d = `M${a}C${[a[0] + out[0] * k, a[1] + out[1] * k]} ${[b[0] + back[0] * k, b[1] + back[1] * k]} ${b}`; return `<g class="beam ${cls}" style="${portInk(i)}"><path class="under" d="${d}"/><path class="mid" d="${d}"/><path class="dots" d="${d}"/></g>`; };
+const beam = (a, out, b, back, i, cls) => { const k = 0.2 + Math.min(0.55, Math.hypot(a[0] - b[0], a[1] - b[1]) * 0.2), d = `M${a}C${[a[0] + out[0] * k, a[1] + out[1] * k]} ${[b[0] + back[0] * k, b[1] + back[1] * k]} ${b}`; return `<g class="beam ${cls}" style="${portInk(i)}"><path class="under" d="${d}"/><path class="mid" d="${d}"/><path class="lit" d="${d}"/><path class="dots" d="${d}"/></g>`; };
 function drawPortals() {
   if (!W1 || !$('gates')) return; const at = e => gateAt(e).map((v, k) => v - origin[k]); let low = '', top = '';
   lv.portals.forEach((p, i) => {
