@@ -304,7 +304,7 @@ function resetBoard(kept) {
   const p = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); p.setAttribute('class', 'path'); B.append(p); B.insertAdjacentHTML('beforeend', '<div id="linksLow"></div><svg id="beams"></svg><svg id="gates"></svg><div id="links"></div>');
   for (let f = 0; f < n; f++) if (pos[f] >= 0) addPiece(f);
   $('tray').className = n > 21 ? 'seven eight' : n > 12 ? 'seven' : n > 10 ? 'six' : '';
-  $('tray').innerHTML = pos.map((c, f) => `<div class="slot${mate[f] >= 0 ? ' linked' : ''}" ${mate[f] >= 0 ? `style="--k:${kin(f)}"` : ''} role="button" tabindex="0" data-fruit="${f}" aria-label="${nameOf(f)}${mate[f] >= 0 ? ', linked to ' + nameOf(mate[f]) : ''}"><span class="pic"><img class="sil" src="${src(f)}" alt=""><img class="full" src="${src(f)}" alt="">${badge(f)}</span>${tag(f)}<span class="nm">${nameOf(f)}</span></div>`).join('');
+  $('tray').innerHTML = pos.map((c, f) => `<div class="slot${mate[f] >= 0 ? ' linked' : ''}" ${mate[f] >= 0 ? `style="${kinOf(f)}"` : ''} role="button" tabindex="0" data-fruit="${f}" aria-label="${nameOf(f)}${mate[f] >= 0 ? ', linked to ' + nameOf(mate[f]) : ''}"><span class="pic"><img class="sil" src="${src(f)}" alt=""><img class="full" src="${src(f)}" alt="">${badge(f)}</span>${tag(f)}<span class="nm">${nameOf(f)}</span></div>`).join('');
   slots = [...$('tray').children]; refresh();
 }
 const centre = c => { const [q, r] = lv.cells[c]; return [q + r / 2, r * 0.866]; };
@@ -331,7 +331,7 @@ function drawPath() {
   $('board').querySelector('.path').innerHTML = d ? `<path class="casing" d="${d}"/><path class="core" d="${d}"/><path class="flow" d="${d}"/>` : ''; drawPortals();
 }
 function refresh() {
-  tiles.forEach((t, c) => { const f = pos.indexOf(c); t.className = 'tile' + (f >= 0 ? ' full' : selected >= 0 ? ' pick' : '') + (lv.fixed.includes(f) ? ' fixed' : ''); t.setAttribute('aria-label', (f >= 0 ? nameOf(f) + (lv.fixed.includes(f) ? ', clue' : '') : 'Empty tile') + lv.portals.map((p, i) => p.some(e => e[0] === c) ? `, ${PORTS[i][1]} portal` : '').join('')); const g = t.querySelector('.ghost'); if (g) g.remove(); });
+  tiles.forEach((t, c) => { const f = pos.indexOf(c); t.className = 'tile' + (f >= 0 ? ' full' : selected >= 0 ? ' pick' : '') + (lv.fixed.includes(f) ? ' fixed' : ''); t.setAttribute('aria-label', (f >= 0 ? nameOf(f) + (lv.fixed.includes(f) ? ', clue' : '') : 'Empty tile') + lv.portals.map((p, i) => p.some(e => e[0] === c) ? `, ${PORTS[i][2]} portal` : '').join('')); const g = t.querySelector('.ghost'); if (g) g.remove(); });
   pieces.forEach(p => p && p.classList.remove('wrong'));
   slots.forEach((s, f) => { s.classList.toggle('used', pos[f] >= 0); s.classList.toggle('sel', f === selected); s.classList.remove('hinted'); });
   $('undo').disabled = !history.length; showHints(); drawPath(); drawLinks(); light(); keepBoard();
@@ -367,10 +367,10 @@ const HOW = [null,
 /* level 101 introduces Linked Fruits with the pair of that very level */
 HOW[E.LINKS_FROM] = () => { const [a, b] = lv.links[0], A = nameOf(a), B = nameOf(b); return { title: 'Linked Fruits', go: 'Let me try',
   steps: [`<b>Same number, same colour.</b> <i>${A}</i> and <i>${B}</i> are a linked pair.`, '<b>They must touch.</b> In the end their tiles share an edge.', '<b>Place one, and tiles glow for a moment.</b> The partner may go on any of them. Pick it up to see them again.'],
-  demo: [[1.7, 0, -1], [2.7, 0, -1], [2.2, 1, -1], [1.2, 1, -1]], extra: [[1.7, 0], [2.7, 0], [2.2, 1], [1.2, 1]].map(([x, y], i) => `<div class="${i ? 'mark' : 'tied'}" style="--k:${KIN[0]};font-size:19.6cqw;left:${(x + 0.55) / 5.1 * 100}%;top:${11.2 + y * 17}cqw">${i ? markOf([b]) : `${FRAME}<img src="${src(a)}" alt="">${tag(a)}`}</div>`).join('') }; };
+  demo: [[1.7, 0, -1], [2.7, 0, -1], [2.2, 1, -1], [1.2, 1, -1]], extra: [[1.7, 0], [2.7, 0], [2.2, 1], [1.2, 1]].map(([x, y], i) => `<div class="${i ? 'mark' : 'tied'}" style="${kinOf(0, 0)};font-size:19.6cqw;left:${(x + 0.55) / 5.1 * 100}%;top:${11.2 + y * 17}cqw">${i ? markOf([b]) : `${FRAME}${AROUND}<img src="${src(a)}" alt="">${tag(a)}`}</div>`).join('') }; };
 /* level 126 introduces the portals, on a small board of the card's own: nothing here says which fruits belong at the gates of the level */
 HOW[E.PORTALS_FROM] = () => ({ title: 'Portals', go: 'Let me try',
-  steps: ['<b>Two gates, one portal.</b> Gates of the same colour belong together.', '<b>The path goes in here and comes out there.</b> So the next letter may stand on the other side.', '<b>Follow the arrows.</b> They show the tile each gate opens to. The rest is for you to find out.'],
+  steps: ['<b>A coloured side is a gate.</b> Two gates of the same colour are one portal.', '<b>The path goes in here and comes out there.</b> So the next letter may stand on the other side.', '<b>A gate belongs to the tile it lies on.</b> Which fruits stand there is for you to find out.'],
   demo: [[0, 0, 0], [1, 0, 1], [3, 0, 2], [4, 0, 3]], extra: `<svg class="ports" viewBox="0 0 5.1 1.3">${beam([2.05, 0.57], [1, 0], [3.05, 0.57], [-1, 0], 0, 'on')}${gate([2.05, 0.57], 180, 0)}${gate([3.05, 0.57], 0, 0)}</svg>` });
 const HEX = `<svg class="hex" viewBox="0 0 100 126"><path class="side" d="${roundHex(50, 67, 55, 0.2)}"/><path class="face" d="${roundHex(50, 57, 55, 0.2)}"/><path class="well" d="${roundHex(50, 57, 43, 0.22)}"/><path class="lip" d="${roundHex(50, 57, 43, 0.22)}"/><path class="shine" d="M12 40 Q12 35 16 32.500 L34 22"/></svg>`;
 function explain() {
@@ -412,8 +412,14 @@ function stopHand() { untie(); if (handTween) handTween.kill(); handTween = null
    Pairs of fruits that must end on tiles sharing an edge. A pair has a number and a colour of its own, and wears them everywhere: on two frames in
    the tray, around the first fruit on the board, for two seconds on every free tile beside it (with a see-through picture of the partner), and on the chain that
    closes in the end. All of it is drawn from `pos` alone, so Undo, Restart and taking fruits back need nothing special. */
-const KIN = ['#1473e6', '#e3237f', '#0f8a45', '#7c3aed', '#e25a00', '#8a4b2a'], pairOf = f => lv.links.findIndex(p => p.includes(f)), kin = f => KIN[(pairOf(f) + (lv.portals.length ? 1 : 0)) % KIN.length];      // blue, purple and orange belong to the portals
-const tag = (f, done) => mate[f] >= 0 ? `<b class="tag2${done ? ' done' : ''}" style="--k:${kin(f)}">${icon(done ? 'tick' : 'chain')}<u>${pairOf(f) + 1}</u></b>` : '';
+/* one soft colour for every pair, and a dark one of the same family for its writing and edges. The metal of the chain is silver with a breath of it. */
+const KIN = [['#f3a9c4', '#8c3560'], ['#9fdcb4', '#2c6b48'], ['#a9c8f7', '#35538f'], ['#f6d57e', '#7d5a17'], ['#cdb4f3', '#5d3f97'], ['#f7ba96', '#8a4526']], pairOf = f => lv.links.findIndex(p => p.includes(f)), kin = f => KIN[pairOf(f) % KIN.length][0], kinOf = (f, i = pairOf(f)) => `--k:${KIN[i % KIN.length][0]};--d:${KIN[i % KIN.length][1]}`;
+const ring = '<svg class="lnk"><use href="#c-ring"/></svg>', bar = '<svg class="lnk"><use href="#c-bar"/></svg>', LINK = 25;
+/* a chain along points [x, y, angle]: whole links and links seen from the side, by turns */
+const chainAt = (pts, size) => { const put = (p, id) => `<use href="#${id}" x="-14" y="-9" width="28" height="18" transform="translate(${p[0].toFixed(3)} ${p[1].toFixed(3)}) rotate(${p[2].toFixed(1)}) scale(${size})"/>`; return pts.map((p, i) => i % 2 ? '' : put(p, 'c-ring')).join('') + pts.map((p, i) => i % 2 ? put(p, 'c-bar') : '').join(''); };
+/* the chain that lies around the tile of a fruit whose partner is still to come */
+const AROUND = (() => { const P = [...Array(6)].map((_, i) => { const a = Math.PI / 3 * i - Math.PI / 2; return [50 + 49 * Math.cos(a), 57 + 49 * Math.sin(a)]; }), pts = []; for (let i = 0; i < 6; i++) { const [a, b] = [P[i], P[(i + 1) % 6]], turn = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI; for (let k = 0; k < 4; k++) pts.push([a[0] + (b[0] - a[0]) * (k + 0.5) / 4, a[1] + (b[1] - a[1]) * (k + 0.5) / 4, turn]); } return `<svg class="loop" viewBox="0 0 100 114">${chainAt(pts, 0.98)}</svg>`; })();
+const tag = (f, done) => mate[f] >= 0 ? `<b class="tag2${done ? ' done' : ''}" style="${kinOf(f)}">${done ? icon('tick') : `<svg class="two" viewBox="-21 -9 42 18"><use href="#c-ring" x="-20.5" y="-9" width="28" height="18"/><use href="#c-ring" x="-7.5" y="-9" width="28" height="18"/></svg>`}<u>${pairOf(f) + 1}</u></b>` : '';
 const spotOf = (x, y) => `left:${(x - origin[0]) * W1}px;top:${(y - origin[1] - 0.02) * W1}px`;
 const FRAME = `<svg viewBox="0 0 100 114"><path d="${roundHex(50, 57, 49, 0.2)}"/></svg>`;
 const markOf = (fs, now) => `${FRAME}<i>${FRAME}</i><span class="n${fs.length}">${fs.map(f => `<em><img src="${src(f)}" alt="">${tag(f)}</em>`).join('')}</span>`;
@@ -434,23 +440,23 @@ function drawLinks() {
     if (t.classList.contains('done') !== both) t.outerHTML = tag(f, both); });
   lv.links.forEach(([a, b], i) => {
     if (pos[a] >= 0 && pos[b] >= 0) {
-      const [x, y] = centre(pos[a]), [v, w] = centre(pos[b]); h += `<div class="joint" data-pair="${i}" style="--k:${kin(a)};font-size:${W1}px;${spotOf((x + v) / 2, (y + w) / 2)};rotate:${Math.atan2(w - y, v - x)}rad"><i><s></s><s></s><s></s></i></div>`;
+      const [x, y] = centre(pos[a]), [v, w] = centre(pos[b]); h += `<div class="joint" data-pair="${i}" style="${kinOf(a)};font-size:${W1}px;${spotOf((x + v) / 2, (y + w) / 2)};rotate:${Math.atan2(w - y, v - x)}rad"><i>${ring}${bar}${ring}</i></div>`;
     } else if (pos[a] >= 0 || pos[b] >= 0) {
-      const f = pos[a] >= 0 ? a : b, at = `style="--k:${kin(f)};font-size:${W1}px;${spotOf(...centre(pos[f]))}"`; u += `<div class="tied" ${at}>${FRAME}</div>`; h += `<div class="tied top" ${at}>${tag(f)}</div>`;
+      const f = pos[a] >= 0 ? a : b, at = `style="${kinOf(f)};font-size:${W1}px;${spotOf(...centre(pos[f]))}"`; u += `<div class="tied" ${at}>${FRAME}</div>`; h += `<div class="tied top" ${at}>${AROUND}${tag(f)}</div>`;
       const rest = `${f}@${pos[f]}`, k = held === mate[f] ? rest + '+' : rest; seen[k] = linkSeen[k] || 0; if (k !== rest) seen[rest] = LINK_SHOW;
       if (seen[k] < LINK_SHOW) touch[pos[f]].forEach(c => { if (!pos.includes(c) && !(hinted && hinted.c === c)) { (marks[c] = marks[c] || []).push(mate[f]); (from[c] = from[c] || []).push(k); } });
     }
   });
-  for (const c in marks) { const m = marks[c], now = m.includes(held); u += `<div class="mark${now ? ' now' : ''}" data-cell="${c}" data-from="${from[c].join(' ')}" style="--k:${kin(now ? held : m[0])};font-size:${W1}px;${spotOf(...centre(+c))}">${markOf(m)}</div>`; }
+  for (const c in marks) { const m = marks[c], now = m.includes(held); u += `<div class="mark${now ? ' now' : ''}" data-cell="${c}" data-from="${from[c].join(' ')}" style="${kinOf(now ? held : m[0])};font-size:${W1}px;${spotOf(...centre(+c))}">${markOf(m)}</div>`; }
   box.innerHTML = h; low.innerHTML = u; linkSeen = seen; ageLinks();
 }
 /* A chain is drawn for a moment from one fruit to its partner: in the tray when a level starts, and from the board to the tray when the first one is placed. */
 function tie(f, a, b, delay = 0) {
   const w = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), bow = Math.min(90, Math.hypot(b.x - a.x, b.y - a.y) * 0.3), d = `M${a.x} ${a.y}Q${(a.x + b.x) / 2 + (Math.abs(b.x - a.x) < 40 ? bow : 0)} ${(a.y + b.y) / 2 - (Math.abs(b.x - a.x) < 40 ? 0 : bow)} ${b.x} ${b.y}`;
-  w.setAttribute('class', 'tie'); w.style.setProperty('--k', kin(f)); w.innerHTML = `<path class="edge" d="${d}"/><path class="line" d="${d}"/><path class="dots" d="${d}"/>`; $('fxFruit').append(w);
-  const line = [...w.children], n = line[0].getTotalLength(), id = `tie${f}`;
-  line.forEach((p, i) => { if (i < 2) p.style.strokeDasharray = n; }); gsap.set(line[2], { opacity: 0 });
-  gsap.timeline({ delay, onComplete: () => w.remove() }).fromTo(line.slice(0, 2), { strokeDashoffset: n }, { strokeDashoffset: 0, duration: calm ? 0.01 : 0.45, ease: 'power2.inOut' }).to(line[2], { opacity: 1, duration: 0.15 }).to(w, { opacity: 0, duration: 0.3 }, '+=0.75');
+  w.setAttribute('class', 'tie'); w.setAttribute('style', kinOf(f)); w.innerHTML = `<path d="${d}"/>`; $('fxFruit').append(w);
+  const p = w.firstChild, n = p.getTotalLength(), many = Math.max(3, Math.round(n / 11) | 1), step = n / (many - 1), pts = [...Array(many)].map((_, i) => { const q = p.getPointAtLength(i * step), r = p.getPointAtLength(Math.min(n, i * step + 1)), s = p.getPointAtLength(Math.max(0, i * step - 1)); return [q.x, q.y, Math.atan2(r.y - s.y, r.x - s.x) * 180 / Math.PI]; });
+  w.innerHTML = chainAt(pts, step / 12.5); const all = [...w.children], half = Math.ceil(many / 2), order = all.map((u, i) => i < half ? i * 2 : (i - half) * 2 + 1);
+  gsap.timeline({ delay, onComplete: () => w.remove() }).fromTo(all, { opacity: 0 }, { opacity: 1, duration: 0.06, delay: i => calm ? 0 : order[i] * 0.45 / many }).to(w, { opacity: 0, duration: 0.3 }, '+=0.85');
 }
 const untie = () => document.querySelectorAll('.tie').forEach(w => { gsap.killTweensOf([w, ...w.children]); w.remove(); });
 function showPairs() {
@@ -466,7 +472,7 @@ function chainUp(f) {
   gsap.fromTo(m, { scale: 0 }, { scale: 1, duration: 0.3, delay: 0.2, ease: 'back.out(3)', clearProps: 'all' });
   gsap.fromTo(knot, { scale: 1.6 }, { scale: 1, duration: 0.55, delay: 0.22, ease: 'elastic.out(1.2,.4)', clearProps: 'scale', immediateRender: false });
   setTimeout(() => { if (screen !== 'game' || !$('links')) return; FX.sparkle(p.x, p.y, 18, kin(f), 80);
-    [f, mate[f]].forEach(x => { if (pos[x] < 0) return; const ring = document.createElement('div'); ring.className = 'tied ring'; ring.style.cssText = `--k:${kin(f)};font-size:${W1}px;${spotOf(...centre(pos[x]))}`; ring.innerHTML = FRAME; $('board').append(ring);
+    [f, mate[f]].forEach(x => { if (pos[x] < 0) return; const ring = document.createElement('div'); ring.className = 'tied ring'; ring.style.cssText = `${kinOf(f)};font-size:${W1}px;${spotOf(...centre(pos[x]))}`; ring.innerHTML = FRAME; $('board').append(ring);
       gsap.fromTo(ring, { scale: 0.9, opacity: 1 }, { scale: 1.45, opacity: 0, duration: 0.55, ease: 'power2.out', onComplete: () => ring.remove() });
       gsap.fromTo(slots[x].querySelector('.tag2'), { scale: 1.7 }, { scale: 1, duration: 0.6, ease: 'elastic.out(1.2,.4)', clearProps: 'transform' }); }); }, 210);
 }
@@ -474,19 +480,20 @@ function chainUp(f) {
 /* ---------- Portals (level 126 and up) ----------
    Two gates, each on one edge of a tile. The path may go on from the tile of one gate to the tile of the other, as if they touched. The arrow of a gate
    points into its own tile, which is the way the path comes out. A gate between two tiles closes that edge. Everything is drawn from `pos`, like the pairs. */
-const PORTS = [['#8a35e6', 'purple'], ['#f27a00', 'orange'], ['#1586ea', 'blue']];
+const PORTS = [['#cdb0fa', '#8f69d1', 'purple'], ['#ffc48a', '#dd8a45', 'orange'], ['#a6d8fb', '#5a9fd6', 'blue']];
 const heading = d => { const [q, r] = E.DIRS[d]; return [q + r / 2, r * 0.866]; }, gateAt = ([c, d]) => { const [x, y] = centre(c), [a, b] = heading(d); return [x + a / 2, y + b / 2]; };
-const shutAt = ([c, d]) => { const [q, r] = lv.cells[c], [a, b] = E.DIRS[d]; return lv.cells.some(([x, y]) => x === q + a && y === r + b); };
-/* a gate at (x, y) that opens towards `turn` degrees */
-const gate = ([x, y], turn, i, shut, on) => `<g class="pgate${on ? ' on' : ''}" data-port="${i}" style="--p:${PORTS[i][0]}" transform="translate(${x} ${y}) rotate(${turn}) scale(1.16)">${shut ? '<path class="wall" d="M0 -.27V.27"/><path class="wall in" d="M0 -.27V.27"/>' : ''}
-  <g class="ring"><ellipse class="rim" rx=".125" ry=".225"/><ellipse class="hole" rx=".088" ry=".185"/><path class="swirl" d="M.035 -.12Q-.06 -.03 .01 .03T-.03 .12"/></g><path class="way" d="M.075 -.1L.215 0L.075 .1Z"/></g>`;
-/* the dotted line between two gates: it leaves each one at the back */
-const beam = (a, out, b, back, i, cls) => { const k = 0.2 + Math.min(0.55, Math.hypot(a[0] - b[0], a[1] - b[1]) * 0.2), d = `M${a}C${[a[0] + out[0] * k, a[1] + out[1] * k]} ${[b[0] + back[0] * k, b[1] + back[1] * k]} ${b}`; return `<g class="beam ${cls}" style="--p:${PORTS[i][0]}"><path class="under" d="${d}"/><path class="dots" d="${d}"/></g>`; };
+const portInk = i => `--p:${PORTS[i][0]};--e:${PORTS[i][1]}`;
+/* A gate is one side of its tile in another colour: exactly the piece of the rim between two corners, cut from the same rounded shape as HEX.
+   (x, y) is the middle of that edge, and the tile lies towards `turn` degrees. */
+const SIDE = 'M.0475 -.261Q.024 -.22 .024 -.165V.165Q.024 .22 .0475 .261L.148 .203Q.128 .168 .128 .12V-.12Q.128 -.168 .148 -.203Z';
+const gate = ([x, y], turn, i, on) => `<g class="pgate${on ? ' on' : ''}" data-port="${i}" style="${portInk(i)}" transform="translate(${x} ${y}) rotate(${turn})"><g class="ring"><path class="rim" d="${SIDE}"/><path class="top" d="M.056 -.15V.15"/></g></g>`;
+/* The ribbon between two gates is the ribbon of the path in the colour of the portal: thin while it waits, as wide as the path once the fruits go through. */
+const beam = (a, out, b, back, i, cls) => { const k = 0.2 + Math.min(0.55, Math.hypot(a[0] - b[0], a[1] - b[1]) * 0.2), d = `M${a}C${[a[0] + out[0] * k, a[1] + out[1] * k]} ${[b[0] + back[0] * k, b[1] + back[1] * k]} ${b}`; return `<g class="beam ${cls}" style="${portInk(i)}"><path class="under" d="${d}"/><path class="mid" d="${d}"/><path class="dots" d="${d}"/></g>`; };
 function drawPortals() {
   if (!W1 || !$('gates')) return; const at = e => gateAt(e).map((v, k) => v - origin[k]); let low = '', top = '';
   lv.portals.forEach((p, i) => {
     const [x, y] = p, f = pos.indexOf(x[0]), g = pos.indexOf(y[0]), on = f >= 0 && g >= 0 && Math.abs(f - g) === 1;
-    low += beam(at(x), heading(x[1]), at(y), heading(y[1]), i, on ? 'on' : ''); p.forEach(e => { const [a, b] = heading(E.opposite(e[1])); top += gate(at(e), Math.round(Math.atan2(b, a) * 180 / Math.PI), i, shutAt(e), on); });
+    low += beam(at(x), heading(x[1]), at(y), heading(y[1]), i, on ? 'on' : ''); p.forEach(e => { const [a, b] = heading(E.opposite(e[1])); top += gate(at(e), Math.round(Math.atan2(b, a) * 180 / Math.PI), i, on); });
   });
   if ($('beams').innerHTML !== low) $('beams').innerHTML = low; if (drawPortals.was !== top || !$('gates').firstChild) $('gates').innerHTML = drawPortals.was = top;
 }

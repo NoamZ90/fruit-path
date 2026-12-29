@@ -244,17 +244,18 @@ button.ribbon{height:50px;font-size:18px;align-content:center;gap:2px}button.rib
 @media(max-height:640px),(max-width:345px){#howto .panel{padding:18px 18px 16px}#howto h2{font-size:25px;margin-bottom:9px}#howDemo{max-width:240px;margin-bottom:10px}#howSteps{gap:7px;margin-bottom:12px}#howSteps li{font-size:15.5px;line-height:1.27}}
 
 /* Linked Fruits. --k is the colour of the pair */
-.tag2{position:absolute;z-index:4;height:1.5em;padding:0 .42em 0 .3em;border-radius:.75em;display:flex;align-items:center;gap:.1em;background:linear-gradient(#ffffff59,#fff0 55%),var(--k);color:#fff;font:400 1em/1 Titan,sans-serif;box-shadow:0 0 0 .14em #fff,0 .2em .35em #1b0f4a59;pointer-events:none}.tag2 svg{width:1em;height:1em;flex:none}.tag2 u{text-decoration:none;font-size:1.12em}
+.tag2{position:absolute;z-index:4;height:1.5em;padding:0 .42em 0 .22em;border-radius:.75em;display:flex;align-items:center;gap:.12em;background:linear-gradient(#ffffffb0,#fff0 60%),var(--k);color:var(--d);font:400 1em/1 Titan,sans-serif;box-shadow:0 0 0 .13em #fff,0 .18em .3em #3a245a40;pointer-events:none}.tag2 svg{width:1em;height:1em;flex:none}.tag2 .two{width:2em;height:.95em;overflow:visible}.tag2 u{text-decoration:none;font-size:1.12em}
+.tag2,.joint,.tied,.tie{--m:color-mix(in srgb,var(--k) 42%,#eef1f6);--s:color-mix(in srgb,var(--d) 34%,#b9bfcd)}
 /* in the tray: both fruits of a pair stand in the same frame */
-.slot.linked::after{content:'';position:absolute;z-index:-1;inset:-1px -1px -2px;border-radius:14px;background:color-mix(in srgb,var(--k) 17%,#fff);box-shadow:inset 0 0 0 2.5px var(--k),0 2px 5px color-mix(in srgb,var(--k) 45%,#0000)}.slot.linked{z-index:0}
+.slot.linked::after{content:'';position:absolute;z-index:-1;inset:-1px -1px -2px;border-radius:14px;background:color-mix(in srgb,var(--k) 34%,#fff);box-shadow:inset 0 0 0 2.5px var(--k),0 2px 4px #3a245a24}.slot.linked{z-index:0}
 .slot.linked .nm{position:relative;z-index:2}.slot.linked .pic{transform:translate(4%,7%) scale(.84)}
 .slot .tag2{font-size:clamp(10px,3.200vw,13px);left:-5px;top:-1px}
 .slot.used .tag2{opacity:.6}.slot.linked.used::after{opacity:.42;box-shadow:inset 0 0 0 2.5px var(--k)}
 /* the partner of a fruit on the board calls for attention */
-.slot.call{z-index:1}.slot.call::after{background:color-mix(in srgb,var(--k) 34%,#fff);box-shadow:inset 0 0 0 3px var(--k),0 0 0 2px #fff,0 0 9px 3px var(--k)}.slot.call .pic{animation:call 1.1s ease-in-out infinite}@keyframes call{0%,100%{transform:translate(4%,7%) scale(.84)}50%{transform:translate(3%,2%) scale(1)}}
-.slot.kin::after{background:color-mix(in srgb,var(--k) 40%,#fff)}
+.slot.call{z-index:1}.slot.call::after{background:color-mix(in srgb,var(--k) 55%,#fff);box-shadow:inset 0 0 0 3px var(--k),0 0 0 2px #fff,0 0 8px 3px var(--k)}.slot.call .pic{animation:call 1.1s ease-in-out infinite}@keyframes call{0%,100%{transform:translate(4%,7%) scale(.84)}50%{transform:translate(3%,2%) scale(1)}}
+.slot.kin::after{background:color-mix(in srgb,var(--k) 62%,#fff)}
 /* a finished pair: a tick, and the frame steps back */
-.slot.paired::after{opacity:.2}.slot .tag2.done{opacity:1;background:linear-gradient(#ffffff59,#fff0 55%),color-mix(in srgb,var(--k) 72%,#fff)}
+.slot.paired::after{opacity:.2}.slot .tag2.done{opacity:1;background:color-mix(in srgb,var(--k) 55%,#fff)}
 /* Super hard levels: ember colours and a flame, on the map and in play */
 .ribbon .fl,#hardTag{display:none}#game.hard .ribbon{grid-template-columns:auto auto auto;gap:0 8px;height:50px;padding:0 15px;color:#fff;background:linear-gradient(#b32a50,#7a1539);box-shadow:inset 0 0 0 2px #ffffff80,0 5px 0 #4f0a26,0 9px 14px #3a245a40;text-shadow:0 2px 0 #8f1539}#game.hard .ribbon::before,#game.hard .ribbon::after{background:#641031}
 #game.hard .ribbon .fl{display:block;width:auto;height:42px;margin:-4px 0 0;grid-row:1/3}#game.hard .ribbon .fl:last-child{grid-column:3}#game.hard #levelName{grid-area:1/2;align-self:end}#game.hard #hardTag{display:block;grid-area:2/2;align-self:start;text-align:center;font:800 13px/1.1 Baloo,sans-serif;text-transform:uppercase;letter-spacing:.06em;color:#ffe9a8;text-shadow:0 1px 0 #8f1539}
@@ -265,23 +266,23 @@ button.ribbon{height:50px;font-size:18px;align-content:center;gap:2px}button.rib
 /* the flame stands behind the number and rises over its edge */
 .node .hot{position:absolute;right:-17%;top:-52%;height:92%;width:auto}
 /* Portals. --p is the colour of the portal */
-#beams,#gates{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}#beams{z-index:2}#gates{z-index:4}
-.beam path{fill:none;stroke-linecap:round}.beam .under{stroke:#fff;stroke-width:.1;opacity:.4}.beam .dots{stroke:var(--p);stroke-width:.055;stroke-dasharray:.001 .125;opacity:.75}.beam.on .under{opacity:.85}.beam.on .dots{opacity:1;stroke-width:.075;animation:beam 1.1s linear 3}@keyframes beam{to{stroke-dashoffset:-.252}}
-.pgate .rim{fill:var(--p);stroke:#fff;stroke-width:.035}.pgate .hole{fill:color-mix(in srgb,var(--p) 78%,#1c0b45)}.pgate .swirl{fill:none;stroke:color-mix(in srgb,var(--p) 35%,#fff);stroke-width:.03;stroke-linecap:round}.pgate .way{fill:var(--p);stroke:#fff;stroke-width:.032;stroke-linejoin:round;paint-order:stroke}
-.pgate .wall{stroke:#fff;stroke-width:.15;stroke-linecap:round}.pgate .wall.in{stroke:color-mix(in srgb,var(--p) 70%,#1c0b45);stroke-width:.085}.pgate.on .hole{fill:color-mix(in srgb,var(--p) 40%,#fff)}.pgate.on .swirl{stroke:var(--p)}
+#beams,#gates{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}#beams{z-index:2}#gates{z-index:3}
+.beam path{fill:none;stroke-linecap:round}.beam .under{stroke:var(--e);stroke-width:.105}.beam .mid{stroke:var(--p);stroke-width:.068}.beam .dots{stroke:#fff;stroke-width:.024;stroke-dasharray:.02 .11}
+.beam.on .under{stroke-width:.24}.beam.on .mid{stroke-width:.17}.beam.on .dots{stroke-width:.06;stroke-dasharray:.02 .22;animation:flow .9s linear 2}
+.pgate .rim{fill:var(--p);stroke:var(--e);stroke-width:.014;stroke-linejoin:round}.pgate .top{fill:none;stroke:#fff;stroke-width:.022;stroke-linecap:round;opacity:.8}.pgate.on .rim{fill:color-mix(in srgb,var(--p) 65%,#fff)}
 #howDemo .ports{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 /* on the board */
 #links,#linksLow{position:absolute;left:0;top:0;z-index:4;pointer-events:none}#linksLow{z-index:1}
 .mark,.tied{position:absolute;width:1em;height:1.14em;margin:-.57em 0 0 -.5em;pointer-events:none}.mark>svg,.mark>i>svg,.tied>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.tied path{fill:color-mix(in srgb,var(--k) 20%,#fff);stroke:var(--k);stroke-width:9}.tied>svg{filter:drop-shadow(0 0 .07em var(--k)) drop-shadow(0 0 .03em #fff)}.tied.ring{z-index:5}.tied.ring path{fill:none}
+.tied>svg:not(.loop) path{fill:color-mix(in srgb,var(--k) 38%,#fff);stroke:var(--k);stroke-width:8}.tied .loop{filter:drop-shadow(0 .025em .02em #3a245a59)}.tied.ring{z-index:5}.tied.ring>svg:not(.loop) path{fill:none}
 .tied .tag2{font-size:.25em;left:50%;translate:-50%;top:-.55em;width:max-content}.tied>img{position:absolute;left:15%;top:15%;width:70%}
-.mark path{fill:color-mix(in srgb,var(--k) 30%,#fff);fill-opacity:.9;stroke:var(--k);stroke-width:6}
+.mark path{fill:color-mix(in srgb,var(--k) 45%,#fff);fill-opacity:.92;stroke:var(--k);stroke-width:6}
 .mark>i{position:absolute;inset:0;animation:glow 1.1s ease-in-out infinite alternate;will-change:opacity}.mark>i path{fill:var(--k);fill-opacity:.38;stroke:#fff;stroke-width:3}@keyframes glow{from{opacity:0}to{opacity:1}}
 .mark span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}.mark em{position:relative;display:block;width:.6em;margin-top:-.02em}.mark em img{display:block;width:100%;opacity:.78}.mark .tag2{font-size:.2em;left:50%;translate:-50%;bottom:-.45em;width:max-content}
 .mark .n2 em{width:.42em}.mark .n3 em,.mark .n4 em{width:.3em}.mark .n2 .tag2,.mark .n3 .tag2,.mark .n4 .tag2{font-size:.16em}.mark .n2 em+em{margin-left:.02em}
 .mark{transition:opacity .35s}.mark.bye{opacity:0}.mark.now path{stroke-width:9}.mark.now em img{opacity:.85}
-.joint,.joint i{position:absolute;width:0;height:0}.joint s{position:absolute;width:.25em;height:.17em;top:-.085em;border:.055em solid var(--k);border-radius:.09em;box-shadow:0 0 0 .022em #fff,inset 0 0 0 .02em #fff,0 .04em .06em #1b0f4a55}.joint s:nth-child(1){left:-.265em}.joint s:nth-child(3){left:.015em}.joint s:nth-child(2){left:-.1em;width:.2em;height:0;top:-.028em;border:0;border-top:.056em solid var(--k);border-radius:.03em;box-shadow:0 0 0 .018em #fff;z-index:1}
-.tie{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.tie path{fill:none;stroke-linecap:round}.tie .edge{stroke:#fff;stroke-width:12}.tie .line{stroke:var(--k);stroke-width:7}.tie .dots{stroke:#fff;stroke-width:3;stroke-dasharray:7 11}
+.joint,.joint i{position:absolute;width:0;height:0}.joint .lnk{position:absolute;width:.37em;height:.238em;top:-.119em;filter:drop-shadow(0 .02em .015em #3a245a59)}.joint .lnk:nth-child(1){left:-.35em}.joint .lnk:nth-child(2){left:-.185em;z-index:1}.joint .lnk:nth-child(3){left:-.02em}
+.tie{position:absolute;inset:0;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 2px 2px #3a245a4d)}.tie path{fill:none}
 @media(prefers-reduced-motion:reduce){.mark>i,.slot.call .pic{animation:none}}
 
 /* extra hints in the shop */
