@@ -223,3 +223,18 @@ button.ribbon{height:50px;font-size:18px;align-content:center;gap:2px}button.rib
 /* the locker */
 .tabs{position:relative;z-index:2;display:flex;gap:6px;margin:0 16px 12px;padding:5px;border-radius:26px;background:#cbb8ec80;box-shadow:inset 0 2px 4px #3a245a26}.tabs button{flex:1;height:44px;border-radius:22px;display:flex;align-items:center;justify-content:center;gap:8px;font:400 18px/1 Titan,sans-serif;color:var(--lav-i)}.tabs button[aria-selected=true]{background:linear-gradient(#fff,#fff0dc);box-shadow:0 3px 0 #cbb8ec,0 5px 9px #3a245a30}.tabs b{min-width:25px;height:25px;padding:0 7px;border-radius:13px;display:grid;place-items:center;background:var(--sage-b);color:var(--sage-i);font-size:14px;font-weight:400}
 #shopList.mine{display:grid;grid-template-columns:1fr 1fr;gap:16px 14px;align-content:start}.mine .pack{border-radius:24px}.mine .stage{height:clamp(104px,31vw,150px);border-radius:24px 24px 0 0}.mine .about{padding:9px 8px 14px}.mine .about b{font-size:19px;margin-bottom:8px}.mine .none{grid-column:1/-1;text-align:center;font-size:16px;color:#5b4a78;padding:10px 20px}
+
+/* levels 1 and 2 teach the game: letters on the fruits, and a glow on what matters now */
+.abc{position:absolute;z-index:4;left:-7%;top:-7%;min-width:1.5em;height:1.5em;padding:0 .2em;border-radius:.75em;display:grid;place-items:center;background:#7a55bd;color:#fff;font:400 1em/1 Titan,sans-serif;box-shadow:0 0 0 .14em #fff,0 .18em .3em #1b0f4a66;pointer-events:none}
+.slot .abc{font-size:15px;left:-3px;top:-5px}.slot.used .abc{opacity:.35}
+.slot.next .full{animation:hop .7s ease-in-out infinite}
+.tile.aim .well{fill:#fff3a0}.tile.aim .side{stroke:#ffdf3d;stroke-width:7}
+.piece.look .abc{animation:look .7s ease-in-out infinite alternate}@keyframes look{to{transform:scale(1.35)}}
+#howto .panel{max-height:100%;overflow-y:auto;scrollbar-width:none}#howto h2{margin-bottom:14px}#howto .btn.big{width:100%}
+#howDemo{position:relative;width:100%;max-width:310px;margin:0 auto 16px;container-type:inline-size}
+#howDemo .tile{width:19.6cqw;height:24.7cqw;top:calc(var(--row)*17cqw)}#howDemo .tile img{position:absolute;left:15%;top:10%;width:70%}#howDemo .abc{font-size:4.6cqw;left:4%;top:0}
+#howSteps{list-style:none;counter-reset:s;margin:0 0 18px;padding:0;display:grid;gap:11px;text-align:left}
+#howSteps li{counter-increment:s;display:flex;gap:11px;font-size:17px;line-height:1.32;color:#4a3a6b}#howSteps li::before{content:counter(s);flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--honey-a);box-shadow:inset 0 0 0 2px var(--honey-b);color:var(--honey-i);font:400 16px/1 Titan,sans-serif}
+#howSteps span{text-wrap:pretty}#howSteps i{font-style:normal;font-weight:800;color:#7a35b0}
+@media(prefers-reduced-motion:reduce){.piece.look .abc,.slot.next .full{animation:none}}
+@media(max-height:640px),(max-width:345px){#howto .panel{padding:18px 18px 16px}#howto h2{font-size:25px;margin-bottom:9px}#howDemo{max-width:240px;margin-bottom:10px}#howSteps{gap:7px;margin-bottom:12px}#howSteps li{font-size:15.5px;line-height:1.27}}

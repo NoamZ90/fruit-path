@@ -217,7 +217,6 @@ function local(el) { const a = app.getBoundingClientRect(), r = el.getBoundingCl
 /* ---------- puzzle ---------- */
 let L = 0, lv, adj, n, pos, history, count, combo, streak, owed, backing, seconds, busy = false, pieces, tiles, slots, W1, selected = -1, hinted = null, handTween, coachTimer;
 const COACH = {
-  2: 'Every fruit touches the one before it and the one after it.',
   3: 'A tile can look right and still block the path. Drag a fruit back to the tray to take it off.',
   4: 'Few clues. Count the empty tiles before you choose a way round.',
   6: 'You can build the path in both directions.',
@@ -255,13 +254,13 @@ function resetBoard() {
   const order = lv.cells.map((c, i) => i).sort((a, b) => lv.cells[a][1] - lv.cells[b][1]);
   order.forEach(i => {
     const t = document.createElement('button'); t.className = 'tile'; t.dataset.cell = i;
-    t.innerHTML = `<svg class="hex" viewBox="0 0 100 126"><path class="side" d="${roundHex(50, 67, 55, 0.2)}"/><path class="face" d="${roundHex(50, 57, 55, 0.2)}"/><path class="well" d="${roundHex(50, 57, 43, 0.22)}"/><path class="lip" d="${roundHex(50, 57, 43, 0.22)}"/><path class="shine" d="M12 40 Q12 35 16 32.500 L34 22"/></svg>`;
+    t.innerHTML = HEX;
     B.append(t); tiles[i] = t;
   });
   const p = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); p.setAttribute('class', 'path'); B.append(p);
   for (let f = 0; f < n; f++) if (pos[f] >= 0) addPiece(f);
   $('tray').className = n > 21 ? 'seven eight' : n > 12 ? 'seven' : n > 10 ? 'six' : '';
-  $('tray').innerHTML = pos.map((c, f) => `<div class="slot" role="button" tabindex="0" data-fruit="${f}" aria-label="${nameOf(f)}"><span class="pic"><img class="sil" src="${src(f)}" alt=""><img class="full" src="${src(f)}" alt=""></span><span class="nm">${nameOf(f)}</span></div>`).join('');
+  $('tray').innerHTML = pos.map((c, f) => `<div class="slot" role="button" tabindex="0" data-fruit="${f}" aria-label="${nameOf(f)}"><span class="pic"><img class="sil" src="${src(f)}" alt=""><img class="full" src="${src(f)}" alt="">${badge(f)}</span><span class="nm">${nameOf(f)}</span></div>`).join('');
   slots = [...$('tray').children]; refresh();
 }
 const centre = c => { const [q, r] = lv.cells[c]; return [q + r / 2, r * 0.866]; };
@@ -275,9 +274,9 @@ function layout() {
   const s = $('board').querySelector('.path'); s.setAttribute('viewBox', '0 0 1 1'); s.style.cssText = `width:${W1}px;height:${W1}px;left:0;top:0`;
   pieces.forEach((p, f) => p && setPiece(f)); drawPath();
 }
-function setPiece(f) { const [x, y] = centre(pos[f]), w = W1 * 0.7, p = pieces[f]; p.style.width = w + 'px'; p.style.left = (x - origin[0]) * W1 - w / 2 + 'px'; p.style.top = (y - origin[1] - 0.025) * W1 - w / 2 + 'px'; }
+function setPiece(f) { const [x, y] = centre(pos[f]), w = W1 * 0.7, p = pieces[f]; p.style.width = w + 'px'; p.style.fontSize = w * 0.3 + 'px'; p.style.left = (x - origin[0]) * W1 - w / 2 + 'px'; p.style.top = (y - origin[1] - 0.025) * W1 - w / 2 + 'px'; }
 function addPiece(f) {
-  const p = document.createElement('div'); p.className = 'piece' + (lv.fixed.includes(f) ? ' fixed' : ''); p.dataset.fruit = f; p.innerHTML = `<img src="${src(f)}" alt="">`;
+  const p = document.createElement('div'); p.className = 'piece' + (lv.fixed.includes(f) ? ' fixed' : ''); p.dataset.fruit = f; p.innerHTML = `<img src="${src(f)}" alt="">${badge(f)}`;
   $('board').append(p); pieces[f] = p; if (W1) setPiece(f); return p;
 }
 function drawPath() {
@@ -288,27 +287,61 @@ function refresh() {
   tiles.forEach((t, c) => { const f = pos.indexOf(c); t.className = 'tile' + (f >= 0 ? ' full' : selected >= 0 ? ' pick' : '') + (lv.fixed.includes(f) ? ' fixed' : ''); t.setAttribute('aria-label', f >= 0 ? nameOf(f) + (lv.fixed.includes(f) ? ', clue' : '') : 'Empty tile'); const g = t.querySelector('.ghost'); if (g) g.remove(); });
   pieces.forEach(p => p && p.classList.remove('wrong'));
   slots.forEach((s, f) => { s.classList.toggle('used', pos[f] >= 0); s.classList.toggle('sel', f === selected); s.classList.remove('hinted'); });
-  $('undo').disabled = !history.length; showHints(); drawPath();
+  $('undo').disabled = !history.length; showHints(); drawPath(); light();
 }
 function enter() {
   const all = [...tiles, ...pieces.filter(Boolean)];
   gsap.from(tiles, { scale: 0, duration: 0.45, stagger: 0.03, ease: 'back.out(1.8)', clearProps: 'transform' });
   gsap.from(pieces.filter(Boolean), { scale: 0, y: -40, duration: 0.5, delay: 0.3, stagger: 0.07, ease: 'back.out(2)', clearProps: 'transform' });
   gsap.from(slots, { y: 60, autoAlpha: 0, duration: 0.4, stagger: 0.03, ease: 'back.out(1.6)', clearProps: 'all' });
-  if (L === 1) setTimeout(lesson, 900); else coach(tip(L), 9);
+  if (teaching()) { coach(''); setTimeout(() => { if (screen === 'game' && teaching() && $('howto').hidden) explain(); }, 700); } else coach(tip(L), 9);
 }
 function tip(l) {                                                         // the first time a fruit appears, it is introduced
   const had = LEVELS[l - 2].cells.length, now = LEVELS[l - 1].cells.length, add = FRUITS.slice(had, now).map(f => f.name);
   const best = Math.max(...LEVELS.slice(0, l - 1).map(v => v.cells.length)), hi = now > best && add.length ? `New fruit${add.length > 1 ? 's' : ''}: ${add.join(' and ')}!` : '';
   return [hi, COACH[l]].filter(Boolean).join(' ');
 }
-/* Level 1 shows each move with a hand */
+/* Levels 1 and 2 teach the game. A card explains the goal, every fruit wears its first letter, and the next fruit, the fruits it has to touch
+   and the tiles it may stand on light up. Level 1 shows each move with a hand; level 2 leaves the choice to the player. */
+const teaching = () => L < 3, letter = f => nameOf(f)[0], badge = f => teaching() ? `<b class="abc">${letter(f)}</b>` : '';
+const HOW = [null,
+  { title: 'How to play', go: 'Show me', steps: ['<b>The goal:</b> fill every tile, and make one path of fruits.', '<b>The order:</b> the path follows the ABC. <i>A</i>pple, <i>B</i>anana, <i>C</i>herry…', '<b>The rule:</b> each fruit must touch the letter before it and the letter after it.'],
+    demo: [[0, 0, 0], [1, 0, 1], [2, 0, 2], [3, 0, 3], [4, 0, 4]] },
+  { title: 'Where does it go?', go: 'Let me try', steps: ['<b>Gold tiles</b> are clues. They are always right and never move.', '<b>Find the next letter.</b> After <i>A</i> comes <i>B</i>, so the Banana goes on a tile that touches the Apple.', '<b>Think ahead.</b> The path must pass through every tile. Wrong way? Drag a fruit back to the tray.'],
+    demo: [[1, 0, 0, 'full fixed'], [2, 0, 1, 'aim'], [1.5, 1, -1, 'aim'], [2.5, 1, -1], [3, 0, -1]] }];
+const HEX = `<svg class="hex" viewBox="0 0 100 126"><path class="side" d="${roundHex(50, 67, 55, 0.2)}"/><path class="face" d="${roundHex(50, 57, 55, 0.2)}"/><path class="well" d="${roundHex(50, 57, 43, 0.22)}"/><path class="lip" d="${roundHex(50, 57, 43, 0.22)}"/><path class="shine" d="M12 40 Q12 35 16 32.500 L34 22"/></svg>`;
+function explain() {
+  const h = HOW[L]; $('howTitle').textContent = h.title; $('howGo').textContent = h.go; $('howSteps').innerHTML = h.steps.map(s => `<li><span>${s}</span></li>`).join('');
+  $('howDemo').style.aspectRatio = `5.1/${Math.max(...h.demo.map(d => d[1])) * 0.866 + 1.3}`;
+  $('howDemo').innerHTML = h.demo.map(([x, y, f, cls = f >= 0 ? 'full' : '']) => `<div class="tile ${cls}" style="left:${(x + 0.05) / 5.1 * 100}%;--row:${y}">${HEX}${f >= 0 ? `<img src="${src(f)}" alt="">${badge(f)}` : ''}</div>`).join('');
+  openOverlay('howto'); $('howGo').focus({ preventScroll: true });
+  if (!calm) gsap.from('#howDemo .tile', { scale: 0, duration: 0.4, stagger: 0.14, delay: 0.3, ease: 'back.out(2)', clearProps: 'transform' });
+}
+function explained() { closeOverlay('howto'); learn(450); }
+$('howGo').onclick = () => { Sound.click(); explained(); };
+let learnTimer;
+const learn = ms => { clearTimeout(learnTimer); if (teaching()) learnTimer = setTimeout(lesson, ms); };
+const astray = () => pos.findIndex((c, f) => c >= 0 && c !== lv.solution[f]);
+/* the fruit to explain now: the one in the player's hand, or else the first one that can join the path */
+function nextFruit() { const held = drag && drag.on ? drag.f : selected; if (held >= 0) return held; if (astray() >= 0) return -1; const m = E.legalMoves(adj, pos).map(x => x[0]); return m.length ? Math.min(...m) : -1; }
+function light() {
+  document.querySelectorAll('#game .aim,#game .look,#game .next').forEach(e => e.classList.remove('aim', 'look', 'next')); if (!teaching() || busy) return;
+  const f = nextFruit(); if (f < 0) return; const base = pos.slice(); base[f] = -1;
+  slots[f].classList.add('next'); [f - 1, f + 1].forEach(g => { if (pieces[g] && pos[g] >= 0) pieces[g].classList.add('look'); });
+  tiles.forEach((t, c) => { if (E.canPlace(adj, base, f, c)) t.classList.add('aim'); });
+}
 function lesson() {
-  if (L !== 1 || screen !== 'game' || busy || !pos.includes(-1)) return;
-  const f = pos.indexOf(-1); stopHand();
-  coach(f === 1 ? 'Fruits follow the alphabet: Apple, Banana, Cherry. Drag the Banana between its neighbours.' : `Now the ${nameOf(f)}: it comes after ${nameOf(f - 1)}${f + 1 < n ? ' and before ' + nameOf(f + 1) : ''}.`);
-  const a = local(slots[f].querySelector('.pic')), b = local(tiles[lv.solution[f]]), h = document.createElement('div'); h.className = 'hand'; h.innerHTML = icon('hand'); $('fxFruit').append(h);
-  handTween = gsap.timeline({ repeat: -1, repeatDelay: 0.5 }).fromTo(h, { x: a.x - 18, y: a.y + 4, autoAlpha: 0, scale: 1.25 }, { autoAlpha: 1, scale: 1, duration: 0.35 }).to(h, { x: b.x - 18, y: b.y - 2, duration: 1.1, ease: 'power2.inOut' }).to(h, { autoAlpha: 0, scale: 1.2, duration: 0.3 }, '+=.15');
+  if (!teaching() || screen !== 'game' || busy || drag || selected >= 0 || !$('howto').hidden || !pos.includes(-1)) return;
+  stopHand(); light(); const bad = astray();
+  if (bad >= 0) return coach(`Careful! This way a tile stays empty. Drag the ${nameOf(bad)} back to the tray and try another tile.`);
+  const f = nextFruit(); if (f < 0) return; const X = letter(f), a = f > 0 && pos[f - 1] >= 0 ? f - 1 : -1, z = f + 1 < n && pos[f + 1] >= 0 ? f + 1 : -1, many = tiles.filter(t => t.classList.contains('aim')).length;
+  if (L === 1) coach(f === 1 ? 'After A comes B. The Banana goes on the glowing tile: it touches both A and C.' : `Now ${X}! The ${nameOf(f)} touches both ${letter(a)} and ${letter(z)}. Last tile!`);
+  else if (pos.filter(c => c < 0).length === 1) coach(`Only ${X} is left. Put it in and the path is complete!`);
+  else if (many > 1) coach(`${a >= 0 ? `After ${letter(a)} comes ${X}` : `Before ${letter(z)} comes ${X}`}. ${many} tiles touch it. Pick the one that leaves no tile behind.`);
+  else coach(`${a >= 0 ? `After ${letter(a)} comes ${X}` : `Before ${letter(z)} comes ${X}`}: the ${nameOf(f)}. Only one tile fits.`);
+  if (L > 1) return;
+  const p = local(slots[f].querySelector('.pic')), b = local(tiles[lv.solution[f]]), h = document.createElement('div'); h.className = 'hand'; h.innerHTML = icon('hand'); $('fxFruit').append(h);
+  handTween = gsap.timeline({ repeat: -1, repeatDelay: 0.5 }).fromTo(h, { x: p.x - 18, y: p.y + 4, autoAlpha: 0, scale: 1.25 }, { autoAlpha: 1, scale: 1, duration: 0.35 }).to(h, { x: b.x - 18, y: b.y - 2, duration: 1.1, ease: 'power2.inOut' }).to(h, { autoAlpha: 0, scale: 1.2, duration: 0.3 }, '+=.15');
 }
 function stopHand() { if (handTween) handTween.kill(); handTween = null; document.querySelectorAll('.hand').forEach(h => h.remove()); }
 
@@ -336,8 +369,9 @@ function land(f, from) {
     .fromTo(img, { scaleX: 1.28, scaleY: 0.7, transformOrigin: '50% 90%' }, { scaleX: 1, scaleY: 1, duration: 0.65, ease: 'elastic.out(1.2,.35)', clearProps: 'transform' });
   cheer(f);
   if (!pos.includes(-1)) win();
+  else if (teaching()) learn(700);
   else if (!E.legalMoves(adj, pos).length) coach('No fruit fits next to the path now. Drag one back to the tray, or tap Undo.');
-  else if (L === 1) setTimeout(lesson, 700); else coach('');
+  else coach('');
 }
 /* The spoken word also pops up, tilted, in the emptier top corner of the board. It never takes a touch, and is gone in under three seconds. */
 let shoutSide = -1, shoutTimer, lastDrop = 0;
@@ -392,18 +426,18 @@ function takeBack(f, from) {
   const r = E.removeFruit(pos, lv.fixed, f); if (!r.removed.length) return;
   snapshot(); wrongTurn(r.removed); combo = streak = 0; owed = null; hinted = null; r.removed.forEach((x, i) => sendHome(x, i ? null : from)); pos = r.pos; refresh(); Sound.undo();
   if (r.removed.length > 1) coach(`${r.removed.slice(1).map(nameOf).join(', ')} lost the link to a clue and went back too.`, 4); else coach('');
-  if (L === 1) setTimeout(lesson, 600);
+  learn(r.removed.length > 1 ? 3600 : 600);
 }
 $('undo').onclick = () => {
   if (busy || drag || !history.length) return; const to = history.pop(); wrongTurn(pos.map((c, f) => c >= 0 && to[f] !== c ? f : -1).filter(f => f >= 0)); combo = streak = 0; owed = null; selected = -1; hinted = null;
   for (let f = 0; f < n; f++) if (pos[f] !== to[f] && pos[f] >= 0) sendHome(f);
   const back = []; for (let f = 0; f < n; f++) if (pos[f] !== to[f] && to[f] >= 0) back.push(f);
   pos = to; back.forEach(f => { const p = addPiece(f); gsap.from(p, { scale: 0, duration: 0.4, ease: 'back.out(2)', clearProps: 'transform' }); });
-  refresh(); Sound.undo(); coach(''); if (L === 1) setTimeout(lesson, 600);
+  refresh(); Sound.undo(); coach(''); learn(600);
 };
 $('restart').onclick = () => {
   if (busy || drag) return; Sound.undo(); wrongTurn(pos.map((c, f) => c >= 0 ? f : -1).filter(f => f >= 0)); coach(''); resetBoard(); layout();
-  gsap.from(pieces.filter(Boolean), { scale: 0, duration: 0.45, stagger: 0.05, ease: 'back.out(2)', clearProps: 'transform' }); if (L === 1) setTimeout(lesson, 500);
+  gsap.from(pieces.filter(Boolean), { scale: 0, duration: 0.45, stagger: 0.05, ease: 'back.out(2)', clearProps: 'transform' }); learn(500);
 };
 function showHints() { $('hintLeft').textContent = save.hints; $('hint').classList.toggle('empty', !save.hints); $('hint').setAttribute('aria-label', `Hint, ${save.hints} left`); }
 /* Hint: uses one of the player's saved hints. Tapping again while the same hint is still on the board is free.
@@ -462,9 +496,9 @@ function endDrag(e, cancelled) {
   gsap.killTweensOf(d.g); d.g.remove(); d.el.style.visibility = '';
   const at = { x: d.x, y: d.y, w: d.w }; let c = d.over; if (c < 0) c = cellAt(d.x, d.y + d.lift);
   const home = () => { if (d.board) { const p = pieces[d.f], r = local(p); gsap.from(p, { x: at.x - r.x, y: at.y - r.y, duration: 0.3, ease: 'power2.out', clearProps: 'transform' }); } else { const pic = slots[d.f].querySelector('.pic'); fly(d.f, at, local(pic), d.el); } };
-  if (cancelled) return home();
-  if (c >= 0) { if (pos[d.f] === c) return home(); if (!tryPlace(d.f, c, at)) home(); return; }
-  if (d.board) takeBack(d.f, at); else home();
+  if (cancelled) { home(); learn(500); return; }
+  if (c >= 0) { if (pos[d.f] === c) { home(); learn(500); } else if (!tryPlace(d.f, c, at)) { home(); learn(3600); } return; }
+  if (d.board) takeBack(d.f, at); else { home(); learn(500); }
 }
 addEventListener('pointerup', e => endDrag(e)); addEventListener('pointercancel', e => endDrag(e, true));
 function tap(d) {
@@ -477,7 +511,7 @@ $('game').addEventListener('keydown', e => {      // keyboard: Enter picks and p
   if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (s && !s.classList.contains('used')) tap({ f: +s.dataset.fruit, tile: -1 }); else if (t) tap({ f: -1, tile: +t.dataset.cell }); }
   if (t && (e.key === 'Backspace' || e.key === 'Delete')) { const f = pos.indexOf(+t.dataset.cell); if (f >= 0) takeBack(f); }
 });
-document.addEventListener('touchmove', e => { if (!e.target.closest('#mapScroll,#shopList,#pack .panel,#players .panel,input')) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', e => { if (!e.target.closest('#mapScroll,#shopList,#pack .panel,#players .panel,#howto .panel,input')) e.preventDefault(); }, { passive: false });
 document.addEventListener('contextmenu', e => e.preventDefault());
 
 /* ---------- winning ---------- */
@@ -657,7 +691,7 @@ document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click',
   else { if (screen === 'game') { stopHand(); coach(''); } show(a); }
 }));
 ['settings', 'worlds', 'players', 'pack'].forEach(o => $(o).addEventListener('click', e => { if (e.target === $(o) && !(o === 'players' && face === 'code')) closeOverlay(o); }));
-addEventListener('keydown', e => { if (e.key === 'Escape') if (!$('shop').hidden && $('pack').hidden && $('unlocked').hidden) closeShop(); else ['settings', 'worlds', 'players', 'pack'].forEach(o => $(o).hidden || closeOverlay(o)); });
+addEventListener('keydown', e => { if (e.key === 'Escape') if (!$('howto').hidden) explained(); else if (!$('shop').hidden && $('pack').hidden && $('unlocked').hidden) closeShop(); else ['settings', 'worlds', 'players', 'pack'].forEach(o => $(o).hidden || closeOverlay(o)); });
 
 /* ---------- players ---------- */
 const lastWorld = () => Math.min(worldOf(save.unlocked), WORLDS.filter(w => w.road).length - 1);
