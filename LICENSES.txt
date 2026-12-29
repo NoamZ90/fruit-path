@@ -198,6 +198,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ------------------------------------------------------------
 
-The background music of Moonlit Grove and Cloud Kingdom was written for this game in code and played with the GeneralUser GS 1.471 instrument bank by S. Christian Collins, whose licence allows private and commercial music.
+The background music of all six worlds was written for this game in code and played with the GeneralUser GS 1.471 instrument bank by S. Christian Collins, whose licence allows private and commercial music.
 
 Pictures (fruits, maps, backgrounds, icon) and the announcer's voice were made for this game with ElevenLabs on 29 December 2026, under a paid plan.
