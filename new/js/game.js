@@ -1,0 +1,1015 @@
+/* FRUIT PATH – screens, input and animation. Rules live in engine.js. */
+{
+const $ = id => document.getElementById(id), E = Engine, app = $('app');
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const icon = n => `<svg viewBox="0 0 48 48"><use href="#i-${n}"/></svg>`;
+const artIn = (f, skin) => skin ? `img/skins/${skin}/${FRUITS[f].id}.webp` : `img/${FRUITS[f].id}.webp`, art = f => artIn(f, save.skin);   // any fruit of the alphabet, in the look the player wears
+const src = art, nameOf = f => FRUITS[f].name;
+const wait = s => new Promise(r => setTimeout(r, s * 1000));
+/* a fruit that has no picture in a collection yet is shown as it always was */
+document.addEventListener('error', e => { const m = e.target.tagName === 'IMG' && /img\/skins\/\w+\/(\w+\.webp)/.exec(e.target.src); if (m) e.target.src = 'img/' + m[1]; }, true);
+
+/* ---------- saved progress ---------- */
+const KEY = 'fruitpath.v1';
+const fresh = () => ({ stars: {}, unlocked: 1, hints: START_HINTS, music: 0.5, sfx: 0.8, voice: 0.9, talk: true, mute: false, vib: true, tune: 2, paid: {}, skins: [], skin: '', more: 0 });
+let save = fresh();
+try { const had = JSON.parse(localStorage.getItem(KEY) || 'null');
+  if (had) { save = Object.assign(fresh(), had); if (!had.tune && save.music < 0.35) save.music = 0.5; }   // first visit since the soundtrack was replaced: make it audible once
+} catch (e) { /* play without saving */ }
+/* What was played on this phone without a player. It stays until a player takes it over; logging in or out never erases it. */
+const guestSave = () => { try { const g = JSON.parse(localStorage.getItem(KEY)); return g && g.stars && g.unlocked >= 1 ? g : null; } catch (e) { return null; } };
+const guestTaken = () => { try { localStorage.setItem(KEY + '.before', localStorage.getItem(KEY)); localStorage.removeItem(KEY); const b = boards(); if (b.guest && Players.cur()) { b[Players.cur().id] = [...(b[Players.cur().id] || []), ...b.guest.filter(g => !(b[Players.cur().id] || []).some(x => x.l === g.l))]; delete b.guest; keepBoards(b); } } catch (e) { /* storage blocked */ } };
+if (Players.cur()) save = Object.assign(fresh(), Players.cur().save);        // a player's own progress; KEY holds only what was played without one
+if (save.tour) Object.assign(save, save.tour); delete save.tour; delete save.toured;   // left over from a removed preview mode
+save = Purse.join(save);
+FRUITS.slice(0, 10).forEach((_, f) => { new Image().src = art(f); });
+const store = () => { if (Players.cur()) return Players.keep(save); try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* storage blocked */ } };
+const worldOf = l => Math.floor((l - 1) / PER_WORLD);                    // level number -> world index
+const firstOf = w => w * PER_WORLD + 1, lastOf = w => (w + 1) * PER_WORLD;
+const worldOpen = w => save.unlocked >= firstOf(w);                      // opens only when the last level before it is done
+const worldBuilt = w => w < WORLDS.length && !!WORLDS[w].road;
+const starsIn = w => { let t = 0; for (let l = firstOf(w); l <= lastOf(w); l++) t += save.stars[l] || 0; return t; };
+let world = Math.min(worldOf(save.unlocked), WORLDS.filter(w => w.road).length - 1);   // the world on the map now
+const setMood = w => { document.documentElement.dataset.w = w; Sound.track(WORLDS[w].music); $('game').querySelector('.sky').style.backgroundImage = `url(${WORLDS[w].scene})`; };
+const applySound = () => { Sound.set({ music: save.music, sfx: save.sfx, voice: save.voice, talk: save.talk, mute: save.mute }); $('muteBtn').classList.toggle('muted', save.mute); $('muteBtn').setAttribute('aria-label', save.mute ? 'Sound is off' : 'Sound is on'); };
+
+/* ---------- vibration: the standard call, or the switch-control tick on iPhones that offer it ---------- */
+$('haptic').setAttribute('switch', '');
+function buzz(ms) {
+  if (!save.vib) return;
+  if (self.nativeBuzz) return nativeBuzz(ms);                              // inside the iPhone app
+  if (navigator.vibrate) { try { navigator.vibrate(ms); } catch (e) { /* not allowed yet */ } }
+  else $('haptic').parentNode.click();
+}
+
+/* ---------- screens ---------- */
+let screen = 'menu';
+let cameFrom = 0;                                                         // the level the player has just left: the map opens on it
+function show(to, after) {
+  const a = $(screen), b = $(to); if (to === screen) { after && after(); return; }
+  if (endTrip) endTrip();
+  still(false); screen = to; b.hidden = false; gsap.killTweensOf([a, b]);
+  idles.forEach(t => t.paused(to !== 'menu')); if (to !== 'map') { clearTimeout(ahead); $('mapWorld').querySelectorAll('.fly').forEach(b => b.tween && b.tween.kill()); }
+  if (to === 'map') { cameFrom = a.id === 'game' ? L : 0; buildMap(); cameFrom = 0; }
+  gsap.set(b, { zIndex: 2 }); gsap.set(a, { zIndex: 1 });
+  /* A plain fade. Nothing is scaled, because a phone would have to draw the whole long map again for that; and what moves by itself holds still meanwhile. */
+  still(true); let gone = false; const fade = () => { if (gone || screen !== to) return; gone = true;
+    gsap.fromTo(b, { opacity: 0 }, { opacity: 1, duration: 0.3, ease: 'power1.out', clearProps: 'opacity,willChange', onComplete() { still(false); if (screen === to) { a.hidden = true; after && after(); } } }); };
+  gsap.set(b, { opacity: 0, willChange: 'opacity' }); if (to === 'map') whenDrawn().then(fade); else fade();
+}
+const still = on => app.classList.toggle('hold', on);
+/* the pictures of the map that are in view, decoded; half a second at most, so that a slow connection never keeps anybody waiting */
+const whenDrawn = (most = 0.5) => Promise.race([Promise.all([...$('mapWorld').querySelectorAll('img.art')].filter(onScreen).map(i => i.decode().catch(() => {}))), wait(most)]).then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+function openOverlay(id) {
+  const o = $(id); o.hidden = false;
+  gsap.fromTo(o, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.2, clearProps: 'opacity,visibility' });
+  const p = o.querySelector('.panel'); if (p) gsap.fromTo(p, { scale: 0.6, y: 50 }, { scale: 1, y: 0, duration: 0.5, ease: 'back.out(1.7)', clearProps: 'transform' });
+}
+const closeOverlay = id => gsap.to($(id), { autoAlpha: 0, duration: 0.18, clearProps: 'opacity,visibility', onComplete() { $(id).hidden = true; } });
+
+/* endless motion of the start screen; it rests while another screen is shown */
+const idles = [], idle = (el, v) => { const t = gsap.to(el, v); idles.push(t); if (screen !== 'menu') t.pause(); };
+
+/* ---------- logo ---------- */
+function drawLogo() {
+  const c = document.createElement('canvas').getContext('2d'); c.font = '120px Titan';
+  const line = (word, size, y, cols, tilt) => {
+    const k = size / 120, adv = [...word].map(l => c.measureText(l).width * k * 0.985), W = adv.reduce((a, b) => a + b, 0); let x = 215 - W / 2, out = ['', '', ''];
+    [...word].forEach((l, i) => {
+      const cx = x + adv[i] / 2, off = (cx - 215) / 215, t = `transform="rotate(${tilt[i]} ${cx} ${y - size * 0.35}) translate(0 ${(off * off * 22).toFixed(1)})"`, base = `x="${cx}" y="${y}" font-size="${size}" text-anchor="middle" font-family="Titan"`;
+      const id = 'c' + word + i;
+      out[0] += `<text ${base} ${t} stroke="#5b3f8f" stroke-width="30" stroke-linejoin="round" fill="#5b3f8f">${l}</text><text ${base} ${t} dy="9" stroke="#432c70" stroke-width="28" stroke-linejoin="round" fill="#432c70">${l}</text>`;
+      out[1] += `<text ${base} ${t} stroke="#fff" stroke-width="9" stroke-linejoin="round" fill="#fff">${l}</text>`;
+      out[2] += `<g ${t}><clipPath id="${id}"><text ${base}>${l}</text></clipPath><text ${base} fill="url(#${cols})">${l}</text><g clip-path="url(#${id})"><ellipse cx="${cx}" cy="${y - size * 0.66}" rx="${adv[i] * 0.62}" ry="${size * 0.25}" fill="#fff" opacity=".42"/><rect x="${cx - adv[i]}" y="${y - size * 0.1}" width="${adv[i] * 2}" height="${size * 0.12}" fill="#3a0a4a" opacity=".14"/></g></g>`;
+      x += adv[i];
+    });
+    return out;
+  };
+  const a = line('FRUIT', 124, 122, 'lg1', [-7, 3, -3, 4, 7]), b = line('PATH', 132, 240, 'lg2', [-5, 4, -4, 6]);
+  const hex = (x, y, r, f) => `<path d="${roundHex(x, y, r, 0.24)}" fill="${f}" stroke="#5b3f8f" stroke-width="7"/><path d="${roundHex(x, y - 2, r * 0.62, 0.24)}" fill="#fff" opacity=".35"/>`;
+  $('logo').innerHTML = `<svg viewBox="0 -14 430 314" aria-hidden="true"><defs><linearGradient id="lg1" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffa13d"/><stop offset=".5" stop-color="#ff4a4a"/><stop offset="1" stop-color="#e01458"/></linearGradient><linearGradient id="lg2" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff04a"/><stop offset=".5" stop-color="#ffc414"/><stop offset="1" stop-color="#6fce1c"/></linearGradient></defs>
+  ${a[0]}${b[0]}${hex(166, 281, 13, '#ff5a8f')}${hex(203, 289, 13, '#ffc62b')}${hex(240, 286, 13, '#6bd136')}${hex(276, 276, 13, '#38b4f7')}${a[1]}${b[1]}${a[2]}${b[2]}</svg>`;
+  gsap.from('#logo', { scale: 0.3, autoAlpha: 0, duration: 0.8, ease: 'elastic.out(1,.6)' });
+  if (!calm) idle('#logo svg', { y: -7, rotation: 0.8, duration: 1.9, ease: 'sine.inOut', yoyo: true, repeat: -1 });
+}
+function roundHex(cx, cy, r, k) {
+  const p = [...Array(6)].map((_, i) => { const a = Math.PI / 180 * (60 * i - 90); return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; });
+  let d = ''; const m = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t].map(v => v.toFixed(2)).join(' ');
+  p.forEach((q, i) => { const a = p[(i + 5) % 6], b = p[(i + 1) % 6]; d += (i ? 'L' : 'M') + m(q, a, k) + 'Q' + q.map(v => v.toFixed(2)).join(' ') + ' ' + m(q, b, k); });
+  return d + 'Z';
+}
+
+/* ---------- menu ---------- */
+[[0, 5, 48, 25, -14], [3, 73, 45, 27, 10], [1, 71, 60, 26, 12], [6, 1, 62, 24, -8], [2, 40, 47, 20, 6], [9, 80, 1, 22, 14], [5, -4, 2, 23, -12]].forEach(([f, x, y, w, r], i) => {
+  const m = new Image(); m.src = art(f); m.alt = ''; m.style.cssText = `left:${x}%;top:${y}%;width:${w}%;max-width:150px`; $('menuFruits').append(m);
+  gsap.from(m, { scale: 0, duration: 0.7, delay: 0.25 + i * 0.07, ease: 'back.out(2)' });
+  gsap.set(m, { rotation: r }); if (!calm) idle(m, { y: -16, rotation: -r * 0.6, duration: 1.7 + i * 0.23, ease: 'sine.inOut', yoyo: true, repeat: -1 });
+});
+$('play').onclick = () => { Sound.click(); show('map'); };
+$('muteBtn').onclick = () => { save.mute = !save.mute; store(); applySound(); Sound.click(); };
+
+/* ---------- world map ---------- */
+const FAMILY = ['sage', 'honey', 'coral', 'rose', 'lav'];                // node colours change every five levels
+let pendingHop = 0;
+/* Smooth road through the world's points, with 25 evenly spaced level spots on it. Worked out in plain numbers: asking the browser for points along
+   a drawn path is slow in Safari, and this has to be ready within a frame when a world opens. */
+function roadOf(w) {
+  const W = WORLDS[w]; if (W.on) return W;
+  const P = W.road, raw = [P[0]], far = [0], N = 28;                          // short steps along every bend, with the distance walked so far
+  for (let i = 0; i < P.length - 1; i++) {
+    const a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], e = P[Math.min(P.length - 1, i + 2)], u = [0, 1].map(k => [b[k], b[k] + (c[k] - a[k]) / 6, c[k] - (e[k] - b[k]) / 6, c[k]]);
+    for (let s = 1; s <= N; s++) { const t = s / N, v = 1 - t, q = u.map(z => v * v * v * z[0] + 3 * v * v * t * z[1] + 3 * v * t * t * z[2] + t * t * t * z[3]), o = raw[raw.length - 1]; far.push(far[far.length - 1] + Math.hypot(q[0] - o[0], q[1] - o[1])); raw.push(q); }
+  }
+  W.len = far[far.length - 1];
+  W.on = l => { let lo = 0, hi = far.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (far[m] <= l) lo = m; else hi = m; } const f = Math.min(1, Math.max(0, (l - far[lo]) / (far[hi] - far[lo] || 1))); return { x: raw[lo][0] + (raw[hi][0] - raw[lo][0]) * f, y: raw[lo][1] + (raw[hi][1] - raw[lo][1]) * f }; };
+  const M = W.pts = [], K = 1200; for (let k = 0; k <= K; k++) { const q = W.on(W.len * k / K); M.push([q.x, q.y]); }
+  const near = y => { let best = 0, bd = 1e9; M.forEach((q, k) => { const g = Math.abs(q[1] - y); if (g < bd) { bd = g; best = k; } }); return best; };
+  /* the same straight distance between every two neighbours, so that no two circles crowd each other in a bend */
+  const k0 = near(W.from), k1 = near(W.to), gapOf = (a, b) => Math.hypot(M[a][0] - M[b][0], M[a][1] - M[b][1]);
+  const walk = gap => { const at = [k0]; for (let k = k0; k <= k1 && at.length < PER_WORLD; k++) if (gapOf(k, at[at.length - 1]) >= gap) at.push(k); return at; };
+  let lo = 20, hi = 600; for (let i = 0; i < 30; i++) { const mid = (lo + hi) / 2; if (walk(mid).length === PER_WORLD) lo = mid; else hi = mid; }
+  W.at = walk(lo).map(k => W.len * k / K);
+  W.spots = W.at.map(l => { const q = W.on(l); return [q.x, q.y]; });
+  return W;
+}
+const onScreen = el => { const v = $('mapScroll').getBoundingClientRect(), r = el.getBoundingClientRect(); return r.bottom > v.top && r.top < v.bottom; };
+/* A map is several screens long. Everything on it that moves stands still while it is out of sight, so a longer map or a new world costs nothing extra. */
+let moving = null;
+function watchMoving() {
+  if (moving) moving.disconnect(); if (!self.IntersectionObserver) return;
+  moving = new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle('still', !e.isIntersecting)), { root: $('mapScroll'), rootMargin: '60px 0px' });
+  $('mapWorld').querySelectorAll('.deco,.fall,.portal,.glint,.node.now').forEach(el => moving.observe(el));
+}
+/* While the player looks at a map, the pictures of the next world are fetched quietly, so that it opens at once. */
+let ahead = 0;
+function fetchAhead() {
+  clearTimeout(ahead); const nx = world + 1; if (!worldBuilt(nx) || !('serviceWorker' in navigator && navigator.serviceWorker.controller)) return;
+  ahead = setTimeout(() => { if (screen === 'map') [...WORLDS[nx].art, WORLDS[nx].scene].forEach(u => fetch(u, { priority: 'low' }).catch(() => {})); }, 5000);
+}
+/* The map behind the Play button: its pictures are decoded while the start screen is shown, and kept, so that the map opens at once. */
+let warm = [];
+function warmUp() { if (screen !== 'menu') return; warm = WORLDS[world].art.map(u => { const i = new Image(); i.src = u; i.decode().catch(() => {}); return i; }); roadOf(world); }
+function buildMap() {
+  const w = world, W = roadOf(w), el = $('mapWorld'), sc = $('mapScroll'), vw = app.clientWidth * W.zoom, k = vw / 960;
+  const done = save.unlocked > lastOf(w), cur = Math.min(save.unlocked, lastOf(w)), ci = cur - firstOf(w), pc = (x, y) => `left:${x / 9.6}%;top:${y / W.h * 100}%`;
+  setMood(w); drawCoins(); $('worldName').textContent = W.name; $('worldRange').textContent = `Levels ${firstOf(w)}–${lastOf(w)}`; $('starTotal').textContent = starsIn(w);
+  el.style.cssText = `aspect-ratio:960/${W.h};--nw:${W.node}%;--zoom:${W.zoom}`;
+  const upto = W.pts.filter((_, i) => W.len * i / (W.pts.length - 1) <= W.at[ci]).map(p => p.map(v => v.toFixed(1)).join(' ')).join('L');
+  let h = W.art.map((a, i) => `<img class="art" src="${a}" alt="" decoding="async" style="top:${i * 100 / W.art.length}%;--sh:${100 / W.art.length}%">`).join('') + `<svg class="trail" viewBox="0 0 960 ${W.h}"><path d="M${upto}" fill="none" stroke="#f6a9bd" stroke-opacity=".6" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/><path id="trailLine" d="M${upto}" fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round" stroke-dasharray="1 38"/></svg>`;
+  h += W.falls.map(([x, y, a, b]) => `<div class="fall" style="${pc(x, y)};width:${a / 9.6}%;height:${b / W.h * 100}%"></div>`).join('') + `<div class="portal" style="${pc(W.portal[0], W.portal[1])};width:${W.portal[2] / 9.6}%"></div>`;
+  h += W.glints.map(([x, y], i) => `<i class="glint" style="${pc(x, y)};animation-delay:${-i * 0.37}s"></i>`).join('');
+  h += W.deco.map(([f, x, y], i) => `<div class="deco" style="${pc(x, y)}"><img src="${art(f)}" alt="" style="animation-delay:${-i * 0.45}s"></div>`).join('');
+  W.spots.forEach(([x, y], i) => {
+    const l = firstOf(w) + i, open = l <= save.unlocked, st = save.stars[l] || 0;
+    const hard = SUPER_HARD.includes(l);
+    h += `<button class="node${hard ? ' hard' : ''} ${open ? FAMILY[Math.floor(i / 5)] : 'locked'}${l === cur && !done ? ' now' : ''}" data-level="${l}" style="${pc(x, y)}" aria-label="Level ${l}${hard ? ', super hard' : ''}${open ? `, ${st} of 3 stars` : ', locked'}"><div class="disc">${open ? `<span>${l}</span>` : icon('lock')}</div>${hard ? `<img class="hot" src="img/flame.webp" alt="">` : ''}${open && st ? `<div class="st">${[0, 1, 2].map(j => icon(j < st ? 'star' : 'nostar')).join('')}</div>` : ''}</button>`;
+  });
+  const nx = WORLDS[w + 1], ready = done && worldBuilt(w + 1);
+  h += `<div class="gate" style="${pc(...W.exit)}">${ready ? `<button class="btn sage" data-world="${w + 1}">${nx.name}</button>` : `<div class="sign">${nx ? nx.name : W.name}<small>${done ? nx ? 'Growing soon' : 'You did it all!' : `Finish level ${lastOf(w)}`}</small></div>`}</div>`;
+  h += `<div class="gate" style="${pc(...W.entry)}">${w ? `<button class="btn lav" data-world="${w - 1}">${WORLDS[w - 1].name}</button>` : `<div class="sign">${W.name}<small>Levels ${firstOf(w)}–${lastOf(w)}</small></div>`}</div>`;
+  const wing = c => `<div class="fly"><svg viewBox="0 0 40 32"><g class="w"><path d="M20 16C10-2 0 2 2 11s12 9 18 5zM20 16c-10 0-15 6-12 11s10 1 12-11zM20 16C30-2 40 2 38 11s-12 9-18 5zM20 16c10 0 15 6 12 11s-10 1-12-11z" fill="${c}" stroke="#6b5590" stroke-width="2"/></g><path d="M20 8v17" stroke="#6b5590" stroke-width="3.500" stroke-linecap="round"/></svg></div>`;
+  h += ['#ffe9a0', '#ffc2dc'].map(wing).join('') + `<div id="marker"><img src="${art(LEVELS[cur - 1].cells.length - 1)}" alt=""></div>`;
+  el.innerHTML = h;
+  if (!calm) el.querySelectorAll('.fly').forEach((b, i) => {
+    const ww = app.clientWidth, x0 = (vw - ww) / 2, y0 = sc.scrollTop + sc.clientHeight * [0.3, 0.7][i]; gsap.set(b, { x: x0 + ww * 0.2, y: y0 });
+    const roam = () => b.tween = gsap.to(b, { x: x0 + gsap.utils.random(0.05, 0.9) * ww, y: sc.scrollTop + gsap.utils.random(0.15, 0.85) * sc.clientHeight, rotation: gsap.utils.random(-25, 25), duration: gsap.utils.random(2.5, 4.5), ease: 'sine.inOut', onComplete: () => b.isConnected && roam() }); roam();
+  });
+  /* The way to the next world stands at the very top, where the title and the coins would cover it: a strip of sky above the map lets it be pulled
+     down below them. The way back stands at the bottom, beside the shop button and never under it. */
+  const [up, down] = el.querySelectorAll('.gate'), sky = Math.max(0, Math.ceil($('map').querySelector('header').offsetHeight + 12 - W.exit[1] * k)), S = $('mapSky'), shop = $('shopBtn');
+  S.style.cssText = `height:${sky + 1}px;--zoom:${W.zoom};background-image:url(${W.art[0].replace('-0.', '-sky.')})`;
+  const view = app.clientWidth, side = (vw - view) / 2, mid = W.entry[0] * k - side, half = down.offsetWidth / 2;
+  const row = W.h * k - (sc.clientHeight - shop.offsetTop), top = Math.min(W.entry[1] * k, row + 2), clear = shop.offsetLeft + shop.offsetWidth + 8 + half;      // where the shop button is when the map is all the way down
+  down.style.top = top + 'px';
+  if (top + down.offsetHeight > row - 8) { if (clear + half <= view - 4) down.style.left = Math.min(view - half - 4, Math.max(mid, clear)) + side + 'px'; else down.style.top = row - 10 - down.offsetHeight + 'px'; }
+  up.style.left = Math.min(view - up.offsetWidth / 2 - 8, Math.max(up.offsetWidth / 2 + 8, W.exit[0] * k - side)) + side + 'px';
+  const m = $('marker'), lift = W.node * 9.6 * 0.38, put = p => { m.style.left = p.x / 9.6 + '%'; m.style.top = (p.y - lift) / W.h * 100 + '%'; }, look = (y, at = 0.55) => { sc.scrollTop = Math.max(0, sky + y * k - sc.clientHeight * at); }, on = W.on;
+  put(on(W.at[ci])); const last = cameFrom && worldOf(cameFrom) === w ? cameFrom - firstOf(w) : -1;
+  if (last >= 0) look(W.spots[last][1], 0.5); else look(done && ready ? W.exit[1] + 200 : on(W.at[ci]).y);
+  if (pendingHop && ci > 0 && !done) {            // walk the marker from the finished level to the new one
+    const a = W.at[ci - 1], b = W.at[ci], o = { l: a }; hopFollow = true; put(on(a)); look(on(a).y);
+    gsap.to(o, { l: b, duration: 1.1, delay: 0.45, ease: 'power1.inOut', onUpdate() { if (!m.isConnected) return; const q = on(o.l); put(q); if (hopFollow) look(q.y); }, onComplete() { const nn = el.querySelector('.node.now'); if (!nn || screen !== 'map') return; Sound.pop(3); gsap.fromTo(nn, { scale: 0.7 }, { scale: 1, duration: 0.7, ease: 'elastic.out(1.2,.4)', clearProps: 'scale' }); const r = local(nn); FX.sparkle(r.x, r.y, 16); } });
+  }
+  pendingHop = 0; watchMoving(); fetchAhead();
+}
+let hopFollow = true;                                                    // the map follows the marker until the player touches it
+['touchstart', 'wheel', 'pointerdown'].forEach(e => $('mapScroll').addEventListener(e, () => { hopFollow = false; }, { passive: true }));
+const nudge = el => { Sound.error(); gsap.fromTo(el, { x: -6 }, { x: 0, duration: 0.5, ease: 'elastic.out(2,.25)', clearProps: 'transform' }); };
+$('mapWorld').addEventListener('click', e => {
+  const g = e.target.closest('[data-world]'); if (g) { Sound.click(); travel(+g.dataset.world); return; }
+  const nn = e.target.closest('.node'); if (!nn) return; const l = +nn.dataset.level;
+  if (l > save.unlocked) return nudge(nn.firstChild);
+  Sound.click(); startLevel(l);
+});
+/* Moves the map straight to another world: the new map fades in on top of a still picture of the old one, so nothing behind them ever shows. A locked world is refused. */
+let endTrip = null;
+function travel(w) {
+  if (!worldOpen(w) || !worldBuilt(w)) return false;
+  if (screen !== 'map') { world = w; show('map'); return true; }
+  if (endTrip) endTrip();
+  const s = $('map'), at = $('mapScroll').scrollTop, old = s.cloneNode(false), pane = $('mapScroll').cloneNode(false), view = $('mapView').cloneNode(false), old0 = $('mapWorld');
+  const land = old0.cloneNode(false); [...old0.children].forEach(c => { if (c.tagName === 'svg' || onScreen(c)) land.append(c.cloneNode(true)); });     // only the part that is in view
+  view.append($('mapSky').cloneNode(false), land); pane.append(view); old.append(pane, s.querySelector('header').cloneNode(true), $('shopBtn').cloneNode(true));
+  old.classList.add('leaving'); old.inert = true; old.setAttribute('aria-hidden', 'true'); s.after(old); pane.scrollTop = at;   // it comes after the map in the page, so ids still find the real one
+  let over = false; const end = endTrip = () => { over = true; endTrip = null; gsap.killTweensOf(s, 'opacity'); s.style.opacity = s.style.zIndex = s.style.willChange = ''; still(false); old.remove(); };
+  s.style.zIndex = 3; s.style.opacity = 0; s.style.willChange = 'opacity'; still(true); world = w; buildMap();
+  whenDrawn(1.2).then(() => { if (over) return; Sound.sparkle(); gsap.to(s, { opacity: 1, duration: 0.3, ease: 'power1.out', onComplete: end }); });
+  return true;
+}
+function listWorlds() {
+  $('worldList').innerHTML = WORLDS.map((W, w) => {
+    const open = worldOpen(w) && worldBuilt(w), soon = worldOpen(w) && !worldBuilt(w);
+    return `<button class="wcard ${open ? (w === world ? 'here' : '') : 'shut'}" data-w="${w}" aria-label="${W.name}, levels ${firstOf(w)} to ${lastOf(w)}${open ? '' : ', locked'}"><div class="art" style="background-image:url(${W.thumb});background-position:${W.focus}">${open ? '' : icon('lock')}</div><div><b>${W.name}</b><span>Levels ${firstOf(w)}–${lastOf(w)}</span><span>${open ? `${icon('star')} ${starsIn(w)} of ${PER_WORLD * 3}` : soon ? 'Growing soon' : `Opens after level ${lastOf(w - 1)}`}</span></div></button>`;
+  }).join('');
+}
+$('worldsBtn').onclick = () => { Sound.click(); listWorlds(); openOverlay('worlds'); };
+$('worldList').addEventListener('click', e => {
+  const c = e.target.closest('.wcard'); if (!c) return; const w = +c.dataset.w;
+  if (!worldOpen(w) || !worldBuilt(w)) return nudge(c);
+  Sound.click(); closeOverlay('worlds'); if (w !== world) travel(w);
+});
+if (!calm) { const p = document.createElement('div'); p.className = 'petals'; p.innerHTML = [...Array(9)].map((_, i) => `<i class="petal" style="left:${i * 11 - 6}%;animation-duration:${8 + i * 1.3 % 5}s;animation-delay:${-i * 2.1}s"></i>`).join(''); $('map').insertBefore(p, $('map').querySelector('header')); }
+
+/* centre of an element, in #app coordinates */
+function local(el) { const a = app.getBoundingClientRect(), r = el.getBoundingClientRect(); return { x: r.left - a.left + r.width / 2, y: r.top - a.top + r.height / 2, w: r.width }; }
+
+/* ---------- puzzle ---------- */
+let L = 0, lv, adj, touch, mate = [], n, pos, history, count, combo, streak, owed, backing, seconds, busy = false, pieces, tiles, slots, W1, selected = -1, hinted = null, handTween, coachTimer;
+const COACH = {
+  3: 'A tile can look right and still block the path. Drag a fruit back to the tray to take it off.',
+  4: 'Few clues. Count the empty tiles before you choose a way round.',
+  6: 'You can build the path in both directions.',
+  8: 'Look for corner tiles. The path needs a way in and a way out.',
+  12: 'A tile with only two free neighbours is a tunnel. The path must run through it.',
+  20: 'Five levels to the edge of the garden.',
+  25: 'The last level of Fruit Garden. Finish it to open the next world!',
+  50: 'The last level of Sunset Island. Finish it to open the next world!',
+  51: 'Welcome to the Frosty Orchard, where the alphabet goes on.',
+  75: 'The last level of Frosty Orchard. Finish it to open the next world!',
+  76: 'Welcome to the Golden Harvest.',
+  100: 'Level 100, the last level of Golden Harvest. Finish it to open the next world!',
+  104: 'Fewer clues from here on. The linked fruits tell you the rest.',
+  122: 'Two pairs at once! Each colour is a pair of its own.',
+  125: 'The last level of Moonlit Grove. Finish it to open the next world!',
+  126: 'Welcome to the Cloud Kingdom. Here the path can jump.',
+  128: 'A portal and a linked pair. Linked fruits really have to touch: a portal does not count.',
+  129: 'One board now, and the portal jumps from rim to rim.',
+  133: 'One gate stands between two tiles. The path cannot cross there, only jump.',
+  137: 'Two linked pairs and a portal. Each colour is a pair of its own.',
+  139: 'A second portal! Purple leads to purple, orange leads to orange.',
+  142: 'Two portals on one board. Which one comes first?',
+  150: 'Three portals and two pairs. The last level of Cloud Kingdom!',
+};
+function coach(text, hold) {
+  clearTimeout(coachTimer); const c = $('coach'); if (!text) { c.classList.add('off'); return; }
+  c.textContent = text; c.classList.remove('off'); gsap.fromTo(c, { scale: 0.9 }, { scale: 1, duration: 0.35, ease: 'back.out(3)' });
+  if (hold) coachTimer = setTimeout(() => c.classList.add('off'), hold * 1000);
+}
+/* ---------- unfinished boards ----------
+   A level that is left half-way waits as it was: fruits, wrong turns, the hint that is showing and the last steps for Undo. Kept on this device, for
+   every player apart. Restart, finishing the level or an empty board forget it; so does a level whose board has changed in an update. */
+const BOARDS = 'fruitpath.boards', whose = () => Players.cur() ? Players.cur().id : 'guest';
+const boards = () => { try { const b = JSON.parse(localStorage.getItem(BOARDS)); return b && typeof b === 'object' ? b : {}; } catch (e) { return {}; } };
+const keepBoards = b => { try { localStorage.setItem(BOARDS, JSON.stringify(b)); } catch (e) { /* storage blocked or full */ } };
+const signOf = d => JSON.stringify([d.cells, d.fixed, d.solution, ...(d.portals ? [d.portals] : [])]).split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
+function dropBoards(id) { const b = boards(); if (b[id]) { delete b[id]; keepBoards(b); } }
+function keepBoard() {
+  if (!lv || !pos) return; const all = boards(), mine = (all[whose()] || []).filter(x => x.l !== L), on = pos.filter((c, f) => c >= 0 && !lv.fixed.includes(f)).length;
+  if (on && pos.includes(-1)) mine.push({ l: L, sign: signOf(lv), pos, wrong: count.wrong, hints: count.hints, backing, seconds, hinted, history: history.slice(-15) });
+  all[whose()] = mine.slice(-60); if (!mine.length) delete all[whose()]; keepBoards(all);
+}
+function keptBoard(l, d) {
+  const k = (boards()[whose()] || []).find(x => x.l === l), good = p => Array.isArray(p) && p.length === d.cells.length && p.every(c => Number.isInteger(c) && c >= -1 && c < p.length) && d.fixed.every(f => p[f] === d.solution[f]) && new Set(p.filter(c => c >= 0)).size === p.filter(c => c >= 0).length;
+  return k && k.sign === signOf(d) && good(k.pos) && k.pos.includes(-1) ? { ...k, history: (k.history || []).filter(good) } : null;
+}
+function startLevel(l) {
+  const def = { portals: [], ...LEVELS[l - 1], links: E.linksOf(LEVELS[l - 1], l) }, check = E.validate(def);
+  if (!check.ok) { console.error('Level ' + l, check.errors); return; }     // an unsolvable board is never shown
+  L = l; lv = def; n = def.cells.length; world = worldOf(l); setMood(world); ({ way: adj, touch } = E.maps(def)); mate = E.partners(n, def.links); $('levelName').textContent = 'Level ' + l; $('game').classList.toggle('hard', SUPER_HARD.includes(l)); $('blaze').hidden = true;
+  Sound.hush(); unshout(); const kept = keptBoard(l, def); back = !!kept; count = { hints: kept ? kept.hints || 0 : 0, wrong: kept ? kept.wrong || 0 : 0 }; backing = !!(kept && kept.backing); seconds = kept ? kept.seconds || 0 : 0; $('game').hidden = false;
+  resetBoard(kept); show('game', () => { layout(); enter(); });
+  layout();
+}
+let back = false;                                                         // this level was left half-way and is open again
+function resetBoard(kept) {
+  pos = new Array(n).fill(-1); lv.fixed.forEach(f => { pos[f] = lv.solution[f]; }); if (kept) pos = kept.pos.slice();
+  history = kept ? kept.history : []; combo = streak = 0; owed = null; selected = -1; hinted = kept && kept.hinted || null; busy = false; linkSeen = {}; stopHand();
+  const B = $('board'); B.innerHTML = ''; tiles = []; pieces = [];
+  const order = lv.cells.map((c, i) => i).sort((a, b) => lv.cells[a][1] - lv.cells[b][1]);
+  order.forEach(i => {
+    const t = document.createElement('button'); t.className = 'tile'; t.dataset.cell = i;
+    t.innerHTML = HEX;
+    B.append(t); tiles[i] = t;
+  });
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); p.setAttribute('class', 'path'); B.append(p); B.insertAdjacentHTML('beforeend', '<div id="linksLow"></div><svg id="beams"></svg><svg id="gates"></svg><div id="links"></div>');
+  for (let f = 0; f < n; f++) if (pos[f] >= 0) addPiece(f);
+  $('tray').className = n > 21 ? 'seven eight' : n > 12 ? 'seven' : n > 10 ? 'six' : '';
+  $('tray').innerHTML = pos.map((c, f) => `<div class="slot${mate[f] >= 0 ? ' linked' : ''}" ${mate[f] >= 0 ? `style="--k:${kin(f)}"` : ''} role="button" tabindex="0" data-fruit="${f}" aria-label="${nameOf(f)}${mate[f] >= 0 ? ', linked to ' + nameOf(mate[f]) : ''}"><span class="pic"><img class="sil" src="${src(f)}" alt=""><img class="full" src="${src(f)}" alt="">${badge(f)}</span>${tag(f)}<span class="nm">${nameOf(f)}</span></div>`).join('');
+  slots = [...$('tray').children]; refresh();
+}
+const centre = c => { const [q, r] = lv.cells[c]; return [q + r / 2, r * 0.866]; };
+let origin = [0, 0];
+function layout() {
+  if (!lv || $('game').hidden) return;
+  const P = lv.cells.map((_, i) => centre(i)), xs = P.map(p => p[0]), ys = P.map(p => p[1]), G = lv.portals.flat().map(gateAt),      // a gate on the rim sticks out a little
+    x0 = Math.min(...xs, ...G.map(g => g[0] + 0.33)), x1 = Math.max(...xs, ...G.map(g => g[0] - 0.33)), y0 = Math.min(...ys, ...G.map(g => g[1] + 0.4)), y1 = Math.max(...ys, ...G.map(g => g[1] - 0.4));
+  const A = $('boardArea'), w = x1 - x0 + 1.06, h = y1 - y0 + 1.3;
+  W1 = Math.floor(Math.min((A.clientWidth - 16) / w, (A.clientHeight - 10) / h, 118)); origin = [(x0 + x1) / 2, (y0 + y1) / 2 + 0.05];
+  tiles.forEach((t, i) => { t.style.cssText = `width:${W1}px;height:${W1 * 1.26}px;left:${(P[i][0] - origin[0] - 0.5) * W1}px;top:${(P[i][1] - origin[1] - 0.57) * W1}px`; });
+  const s = $('board').querySelector('.path'); s.setAttribute('viewBox', '0 0 1 1'); s.style.cssText = `width:${W1}px;height:${W1}px;left:0;top:0`;
+  ['beams', 'gates'].forEach(i => { $(i).setAttribute('viewBox', '0 0 1 1'); $(i).style.cssText = `width:${W1}px;height:${W1}px`; });
+  pieces.forEach((p, f) => p && setPiece(f)); drawPath(); drawLinks();
+}
+function setPiece(f) { const [x, y] = centre(pos[f]), w = W1 * 0.7, p = pieces[f]; p.style.width = w + 'px'; p.style.fontSize = w * 0.3 + 'px'; p.style.left = (x - origin[0]) * W1 - w / 2 + 'px'; p.style.top = (y - origin[1] - 0.025) * W1 - w / 2 + 'px'; }
+function addPiece(f) {
+  const p = document.createElement('div'); p.className = 'piece' + (lv.fixed.includes(f) ? ' fixed' : ''); p.dataset.fruit = f; p.innerHTML = `<img src="${src(f)}" alt="">${badge(f)}`;
+  $('board').append(p); pieces[f] = p; if (W1) setPiece(f); return p;
+}
+function drawPath() {
+  let d = ''; for (let f = 1; f < n; f++) if (pos[f] >= 0 && pos[f - 1] >= 0) { const a = centre(pos[f - 1]), b = centre(pos[f]); at = E.portalOf(lv.portals, pos[f - 1], pos[f]), line = (p, q) => { d += `M${p[0] - origin[0]} ${p[1] - origin[1] - 0.01}L${q[0] - origin[0]} ${q[1] - origin[1] - 0.01}`; };
+    if (at < 0) line(a, b); else { const [x, y] = lv.portals[at], there = x[0] === pos[f - 1]; line(a, gateAt(there ? x : y)); line(gateAt(there ? y : x), b); } }
+  $('board').querySelector('.path').innerHTML = d ? `<path class="casing" d="${d}"/><path class="core" d="${d}"/><path class="flow" d="${d}"/>` : ''; drawPortals();
+}
+function refresh() {
+  tiles.forEach((t, c) => { const f = pos.indexOf(c); t.className = 'tile' + (f >= 0 ? ' full' : selected >= 0 ? ' pick' : '') + (lv.fixed.includes(f) ? ' fixed' : ''); t.setAttribute('aria-label', (f >= 0 ? nameOf(f) + (lv.fixed.includes(f) ? ', clue' : '') : 'Empty tile') + lv.portals.map((p, i) => p.some(e => e[0] === c) ? `, ${PORTS[i][1]} portal` : '').join('')); const g = t.querySelector('.ghost'); if (g) g.remove(); });
+  pieces.forEach(p => p && p.classList.remove('wrong'));
+  slots.forEach((s, f) => { s.classList.toggle('used', pos[f] >= 0); s.classList.toggle('sel', f === selected); s.classList.remove('hinted'); });
+  $('undo').disabled = !history.length; showHints(); drawPath(); drawLinks(); light(); keepBoard();
+}
+function enter() {
+  const all = [...tiles, ...pieces.filter(Boolean)];
+  gsap.from(tiles, { scale: 0, duration: 0.45, stagger: 0.03, ease: 'back.out(1.8)', clearProps: 'transform' });
+  gsap.from(pieces.filter(Boolean), { scale: 0, y: -40, duration: 0.5, delay: 0.3, stagger: 0.07, ease: 'back.out(2)', clearProps: 'transform' });
+  gsap.from(slots, { y: 60, autoAlpha: 0, duration: 0.4, stagger: 0.03, ease: 'back.out(1.6)', clearProps: 'transform,opacity,visibility' });
+  if (!back && SUPER_HARD.includes(L)) blaze();
+  if (back) { coach('Your fruits are where you left them.', 4); learn(1200); }
+  else if (HOW[L]) { coach(''); setTimeout(() => { if (screen === 'game' && HOW[L] && $('howto').hidden) explain(); }, 700); } else { coach(tip(L), 9); if (lv.links.length) setTimeout(showPairs, 1100); }
+}
+/* a super hard level announces itself: a flame, two words, and it is gone in under two seconds */
+function blaze() {
+  const el = $('blaze'), [fire, word] = el.children; el.hidden = false; gsap.killTweensOf([el, fire, word]); Sound.blaze(); buzz([30, 50, 60]);
+  gsap.timeline({ onComplete: () => { el.hidden = true; } }).fromTo(el, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.15 }).fromTo(fire, { scale: 0, y: 40 }, { scale: 1, y: 0, duration: 0.5, ease: 'back.out(2)' }, 0)
+    .fromTo(word, { scale: calm ? 1 : 2.4, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 0.35, ease: 'power3.in' }, 0.15).to(el, { autoAlpha: 0, scale: calm ? 1 : 1.12, duration: 0.3, ease: 'power1.in' }, 1.6).set(el, { scale: 1 });
+}
+function tip(l) {                                                         // the first time a fruit appears, it is introduced
+  const had = LEVELS[l - 2].cells.length, now = LEVELS[l - 1].cells.length, add = FRUITS.slice(had, now).map(f => f.name);
+  const best = Math.max(...LEVELS.slice(0, l - 1).map(v => v.cells.length)), hi = now > best && add.length ? `New fruit${add.length > 1 ? 's' : ''}: ${add.join(' and ')}!` : '';
+  const tied = E.linksOf(LEVELS[l - 1], l); return [hi, SUPER_HARD.includes(l) && 'The hardest level of this world. Take your time!', COACH[l], tied.length && `Linked: ${tied.map(p => p.map(nameOf).join(' + ')).join(', ')}.`].filter(Boolean).join(' ');
+}
+/* Levels 1 and 2 teach the game. A card explains the goal, every fruit wears its first letter, and the next fruit, the fruits it has to touch
+   and the tiles it may stand on light up. Level 1 shows each move with a hand; level 2 leaves the choice to the player. */
+const teaching = () => L < 3, letter = f => nameOf(f)[0], badge = f => teaching() ? `<b class="abc">${letter(f)}</b>` : '';
+const HOW = [null,
+  { title: 'How to play', go: 'Show me', steps: ['<b>The goal:</b> fill every tile, and make one path of fruits.', '<b>The order:</b> the path follows the ABC. <i>A</i>pple, <i>B</i>anana, <i>C</i>herry…', '<b>The rule:</b> each fruit must touch the letter before it and the letter after it.'],
+    demo: [[0, 0, 0], [1, 0, 1], [2, 0, 2], [3, 0, 3], [4, 0, 4]] },
+  { title: 'Where does it go?', go: 'Let me try', steps: ['<b>Gold tiles</b> are clues. They are always right and never move.', '<b>Find the next letter.</b> After <i>A</i> comes <i>B</i>, so the Banana goes on a tile that touches the Apple.', '<b>Think ahead.</b> The path must pass through every tile. Wrong way? Drag a fruit back to the tray.'],
+    demo: [[1, 0, 0, 'full fixed'], [2, 0, 1, 'aim'], [1.5, 1, -1, 'aim'], [2.5, 1, -1], [3, 0, -1]] }];
+/* level 101 introduces Linked Fruits with the pair of that very level */
+HOW[E.LINKS_FROM] = () => { const [a, b] = lv.links[0], A = nameOf(a), B = nameOf(b); return { title: 'Linked Fruits', go: 'Let me try',
+  steps: [`<b>Same number, same colour.</b> <i>${A}</i> and <i>${B}</i> are a linked pair.`, '<b>They must touch.</b> In the end their tiles share an edge.', '<b>Place one, and tiles glow for a moment.</b> The partner may go on any of them. Pick it up to see them again.'],
+  demo: [[1.7, 0, -1], [2.7, 0, -1], [2.2, 1, -1], [1.2, 1, -1]], extra: [[1.7, 0], [2.7, 0], [2.2, 1], [1.2, 1]].map(([x, y], i) => `<div class="${i ? 'mark' : 'tied'}" style="--k:${KIN[0]};font-size:19.6cqw;left:${(x + 0.55) / 5.1 * 100}%;top:${11.2 + y * 17}cqw">${i ? markOf([b]) : `${FRAME}<img src="${src(a)}" alt="">${tag(a)}`}</div>`).join('') }; };
+/* level 126 introduces the portals, on a small board of the card's own: nothing here says which fruits belong at the gates of the level */
+HOW[E.PORTALS_FROM] = () => ({ title: 'Portals', go: 'Let me try',
+  steps: ['<b>Two gates, one portal.</b> Gates of the same colour belong together.', '<b>The path goes in here and comes out there.</b> So the next letter may stand on the other side.', '<b>Follow the arrows.</b> They show the tile each gate opens to. The rest is for you to find out.'],
+  demo: [[0, 0, 0], [1, 0, 1], [3, 0, 2], [4, 0, 3]], extra: `<svg class="ports" viewBox="0 0 5.1 1.3">${beam([2.05, 0.57], [1, 0], [3.05, 0.57], [-1, 0], 0, 'on')}${gate([2.05, 0.57], 180, 0)}${gate([3.05, 0.57], 0, 0)}</svg>` });
+const HEX = `<svg class="hex" viewBox="0 0 100 126"><path class="side" d="${roundHex(50, 67, 55, 0.2)}"/><path class="face" d="${roundHex(50, 57, 55, 0.2)}"/><path class="well" d="${roundHex(50, 57, 43, 0.22)}"/><path class="lip" d="${roundHex(50, 57, 43, 0.22)}"/><path class="shine" d="M12 40 Q12 35 16 32.500 L34 22"/></svg>`;
+function explain() {
+  const h = typeof HOW[L] === 'function' ? HOW[L]() : HOW[L]; $('howTitle').textContent = h.title; $('howGo').textContent = h.go; $('howSteps').innerHTML = h.steps.map(s => `<li><span>${s}</span></li>`).join('');
+  $('howDemo').style.aspectRatio = `5.1/${Math.max(...h.demo.map(d => d[1])) * 0.866 + 1.3}`;
+  $('howDemo').innerHTML = h.demo.map(([x, y, f, cls = f >= 0 ? 'full' : '']) => `<div class="tile ${cls}" style="left:${(x + 0.05) / 5.1 * 100}%;--row:${y}">${HEX}${f >= 0 ? `<img src="${src(f)}" alt="">${badge(f)}` : ''}</div>`).join('') + (h.extra || '');
+  openOverlay('howto'); $('howGo').focus({ preventScroll: true });
+  if (!calm) gsap.from('#howDemo .tile', { scale: 0, duration: 0.4, stagger: 0.14, delay: 0.3, ease: 'back.out(2)', clearProps: 'transform' });
+}
+function explained() { closeOverlay('howto'); if (teaching()) learn(450); else { coach(tip(L), 9); setTimeout(showPairs, 450); } }
+$('howGo').onclick = () => { Sound.click(); explained(); };
+let learnTimer;
+const learn = ms => { clearTimeout(learnTimer); if (teaching()) learnTimer = setTimeout(lesson, ms); };
+const astray = () => pos.findIndex((c, f) => c >= 0 && c !== lv.solution[f]);
+/* the fruit to explain now: the one in the player's hand, or else the first one that can join the path */
+function nextFruit() { const held = drag && drag.on ? drag.f : selected; if (held >= 0) return held; if (astray() >= 0) return -1; const m = E.legalMoves(adj, pos, mate, touch).map(x => x[0]); return m.length ? Math.min(...m) : -1; }
+function light() {
+  document.querySelectorAll('#game .aim,#game .look,#game .next').forEach(e => e.classList.remove('aim', 'look', 'next')); if (!teaching() || busy) return;
+  const f = nextFruit(); if (f < 0) return; const base = pos.slice(); base[f] = -1;
+  slots[f].classList.add('next'); [f - 1, f + 1].forEach(g => { if (pieces[g] && pos[g] >= 0) pieces[g].classList.add('look'); });
+  tiles.forEach((t, c) => { if (E.canPlace(adj, base, f, c, mate, touch)) t.classList.add('aim'); });
+}
+function lesson() {
+  if (!teaching() || screen !== 'game' || busy || drag || selected >= 0 || !$('howto').hidden || !pos.includes(-1)) return;
+  stopHand(); light(); const bad = astray();
+  if (bad >= 0) return coach(`Careful! This way a tile stays empty. Drag the ${nameOf(bad)} back to the tray and try another tile.`);
+  const f = nextFruit(); if (f < 0) return; const X = letter(f), a = f > 0 && pos[f - 1] >= 0 ? f - 1 : -1, z = f + 1 < n && pos[f + 1] >= 0 ? f + 1 : -1, many = tiles.filter(t => t.classList.contains('aim')).length;
+  if (L === 1) coach(f === 1 ? 'After A comes B. The Banana goes on the glowing tile: it touches both A and C.' : `Now ${X}! The ${nameOf(f)} touches both ${letter(a)} and ${letter(z)}. Last tile!`);
+  else if (pos.filter(c => c < 0).length === 1) coach(`Only ${X} is left. Put it in and the path is complete!`);
+  else if (many > 1) coach(`${a >= 0 ? `After ${letter(a)} comes ${X}` : `Before ${letter(z)} comes ${X}`}. ${many} tiles touch it. Pick the one that leaves no tile behind.`);
+  else coach(`${a >= 0 ? `After ${letter(a)} comes ${X}` : `Before ${letter(z)} comes ${X}`}: the ${nameOf(f)}. Only one tile fits.`);
+  if (L > 1) return;
+  const p = local(slots[f].querySelector('.pic')), b = local(tiles[lv.solution[f]]), h = document.createElement('div'); h.className = 'hand'; h.innerHTML = icon('hand'); $('fxFruit').append(h);
+  handTween = gsap.timeline({ repeat: -1, repeatDelay: 0.5 }).fromTo(h, { x: p.x - 18, y: p.y + 4, autoAlpha: 0, scale: 1.25 }, { autoAlpha: 1, scale: 1, duration: 0.35 }).to(h, { x: b.x - 18, y: b.y - 2, duration: 1.1, ease: 'power2.inOut' }).to(h, { autoAlpha: 0, scale: 1.2, duration: 0.3 }, '+=.15');
+}
+function stopHand() { untie(); if (handTween) handTween.kill(); handTween = null; document.querySelectorAll('.hand').forEach(h => h.remove()); }
+
+/* ---------- Linked Fruits (level 101 and up) ----------
+   Pairs of fruits that must end on tiles sharing an edge. A pair has a number and a colour of its own, and wears them everywhere: on two frames in
+   the tray, around the first fruit on the board, for two seconds on every free tile beside it (with a see-through picture of the partner), and on the chain that
+   closes in the end. All of it is drawn from `pos` alone, so Undo, Restart and taking fruits back need nothing special. */
+const KIN = ['#1473e6', '#e3237f', '#0f8a45', '#7c3aed', '#e25a00', '#8a4b2a'], pairOf = f => lv.links.findIndex(p => p.includes(f)), kin = f => KIN[(pairOf(f) + (lv.portals.length ? 1 : 0)) % KIN.length];      // blue, purple and orange belong to the portals
+const tag = (f, done) => mate[f] >= 0 ? `<b class="tag2${done ? ' done' : ''}" style="--k:${kin(f)}">${icon(done ? 'tick' : 'chain')}<u>${pairOf(f) + 1}</u></b>` : '';
+const spotOf = (x, y) => `left:${(x - origin[0]) * W1}px;top:${(y - origin[1] - 0.02) * W1}px`;
+const FRAME = `<svg viewBox="0 0 100 114"><path d="${roundHex(50, 57, 49, 0.2)}"/></svg>`;
+const markOf = (fs, now) => `${FRAME}<i>${FRAME}</i><span class="n${fs.length}">${fs.map(f => `<em><img src="${src(f)}" alt="">${tag(f)}</em>`).join('')}</span>`;
+/* The free tiles beside a waiting fruit are marked for two seconds when it lands (or when the level starts), and once more whenever its partner is picked up. */
+const LINK_SHOW = 2000; let linkSeen = {}, linkTimer = 0;
+function ageLinks() {
+  clearTimeout(linkTimer); if (screen !== 'game' || !Object.values(linkSeen).some(t => t < LINK_SHOW)) return;
+  linkTimer = setTimeout(() => {
+    if (!busy && $('howto').hidden && !document.hidden) { let over = false;
+      for (const k in linkSeen) if (linkSeen[k] < LINK_SHOW && (linkSeen[k] += 100) >= LINK_SHOW) over = true;
+      if (over) { document.querySelectorAll('#linksLow .mark').forEach(m => { if (m.dataset.from.split(' ').every(k => linkSeen[k] >= LINK_SHOW)) m.classList.add('bye'); }); return setTimeout(() => { if (screen === 'game') drawLinks(); }, 380); } }
+    ageLinks(); }, 100);
+}
+function drawLinks() {
+  const box = $('links'), low = $('linksLow'); if (!box || !W1) return; const held = drag && drag.on ? drag.f : selected, marks = {}, from = {}, seen = {}; let h = '', u = '';
+  slots.forEach((s, f) => { if (mate[f] < 0) return; const both = pos[f] >= 0 && pos[mate[f]] >= 0, t = s.querySelector('.tag2');
+    s.classList.toggle('paired', both); s.classList.toggle('call', pos[f] < 0 && pos[mate[f]] >= 0); s.classList.toggle('kin', held >= 0 && mate[held] === f && pos[f] < 0);
+    if (t.classList.contains('done') !== both) t.outerHTML = tag(f, both); });
+  lv.links.forEach(([a, b], i) => {
+    if (pos[a] >= 0 && pos[b] >= 0) {
+      const [x, y] = centre(pos[a]), [v, w] = centre(pos[b]); h += `<div class="joint" data-pair="${i}" style="--k:${kin(a)};font-size:${W1}px;${spotOf((x + v) / 2, (y + w) / 2)};rotate:${Math.atan2(w - y, v - x)}rad"><i><s></s><s></s><s></s></i></div>`;
+    } else if (pos[a] >= 0 || pos[b] >= 0) {
+      const f = pos[a] >= 0 ? a : b, at = `style="--k:${kin(f)};font-size:${W1}px;${spotOf(...centre(pos[f]))}"`; u += `<div class="tied" ${at}>${FRAME}</div>`; h += `<div class="tied top" ${at}>${tag(f)}</div>`;
+      const rest = `${f}@${pos[f]}`, k = held === mate[f] ? rest + '+' : rest; seen[k] = linkSeen[k] || 0; if (k !== rest) seen[rest] = LINK_SHOW;
+      if (seen[k] < LINK_SHOW) touch[pos[f]].forEach(c => { if (!pos.includes(c) && !(hinted && hinted.c === c)) { (marks[c] = marks[c] || []).push(mate[f]); (from[c] = from[c] || []).push(k); } });
+    }
+  });
+  for (const c in marks) { const m = marks[c], now = m.includes(held); u += `<div class="mark${now ? ' now' : ''}" data-cell="${c}" data-from="${from[c].join(' ')}" style="--k:${kin(now ? held : m[0])};font-size:${W1}px;${spotOf(...centre(+c))}">${markOf(m)}</div>`; }
+  box.innerHTML = h; low.innerHTML = u; linkSeen = seen; ageLinks();
+}
+/* A chain is drawn for a moment from one fruit to its partner: in the tray when a level starts, and from the board to the tray when the first one is placed. */
+function tie(f, a, b, delay = 0) {
+  const w = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), bow = Math.min(90, Math.hypot(b.x - a.x, b.y - a.y) * 0.3), d = `M${a.x} ${a.y}Q${(a.x + b.x) / 2 + (Math.abs(b.x - a.x) < 40 ? bow : 0)} ${(a.y + b.y) / 2 - (Math.abs(b.x - a.x) < 40 ? 0 : bow)} ${b.x} ${b.y}`;
+  w.setAttribute('class', 'tie'); w.style.setProperty('--k', kin(f)); w.innerHTML = `<path class="edge" d="${d}"/><path class="line" d="${d}"/><path class="dots" d="${d}"/>`; $('fxFruit').append(w);
+  const line = [...w.children], n = line[0].getTotalLength(), id = `tie${f}`;
+  line.forEach((p, i) => { if (i < 2) p.style.strokeDasharray = n; }); gsap.set(line[2], { opacity: 0 });
+  gsap.timeline({ delay, onComplete: () => w.remove() }).fromTo(line.slice(0, 2), { strokeDashoffset: n }, { strokeDashoffset: 0, duration: calm ? 0.01 : 0.45, ease: 'power2.inOut' }).to(line[2], { opacity: 1, duration: 0.15 }).to(w, { opacity: 0, duration: 0.3 }, '+=0.75');
+}
+const untie = () => document.querySelectorAll('.tie').forEach(w => { gsap.killTweensOf([w, ...w.children]); w.remove(); });
+function showPairs() {
+  if (screen !== 'game' || busy || drag) return; untie();
+  lv.links.forEach(([a, b], i) => { if (pos[a] >= 0 || pos[b] >= 0) return; tie(a, local(slots[a].querySelector('.pic')), local(slots[b].querySelector('.pic')), i * 0.5);
+    [a, b].forEach(f => gsap.fromTo(slots[f], { scale: 1 }, { scale: 1.12, duration: 0.2, delay: i * 0.5 + (f === b ? 0.4 : 0), yoyo: true, repeat: 1, ease: 'sine.inOut', clearProps: 'transform' })); });
+}
+/* the second fruit of a pair has landed: the links slide together and snap, and a ring runs out from both fruits */
+function chainUp(f) {
+  const j = $('links').querySelector(`[data-pair="${pairOf(f)}"]`); if (!j) return; Sound.link(); buzz([10, 30, 16]);
+  const knot = j.firstChild, [l, m, r] = knot.children, p = local(j);       // the outer box holds the angle, the inner one moves
+  gsap.fromTo(l, { x: -W1 * 0.5, autoAlpha: 0 }, { x: 0, autoAlpha: 1, duration: 0.22, ease: 'power3.in', clearProps: 'all' }); gsap.fromTo(r, { x: W1 * 0.5, autoAlpha: 0 }, { x: 0, autoAlpha: 1, duration: 0.22, ease: 'power3.in', clearProps: 'all' });
+  gsap.fromTo(m, { scale: 0 }, { scale: 1, duration: 0.3, delay: 0.2, ease: 'back.out(3)', clearProps: 'all' });
+  gsap.fromTo(knot, { scale: 1.6 }, { scale: 1, duration: 0.55, delay: 0.22, ease: 'elastic.out(1.2,.4)', clearProps: 'scale', immediateRender: false });
+  setTimeout(() => { if (screen !== 'game' || !$('links')) return; FX.sparkle(p.x, p.y, 18, kin(f), 80);
+    [f, mate[f]].forEach(x => { if (pos[x] < 0) return; const ring = document.createElement('div'); ring.className = 'tied ring'; ring.style.cssText = `--k:${kin(f)};font-size:${W1}px;${spotOf(...centre(pos[x]))}`; ring.innerHTML = FRAME; $('board').append(ring);
+      gsap.fromTo(ring, { scale: 0.9, opacity: 1 }, { scale: 1.45, opacity: 0, duration: 0.55, ease: 'power2.out', onComplete: () => ring.remove() });
+      gsap.fromTo(slots[x].querySelector('.tag2'), { scale: 1.7 }, { scale: 1, duration: 0.6, ease: 'elastic.out(1.2,.4)', clearProps: 'transform' }); }); }, 210);
+}
+
+/* ---------- Portals (level 126 and up) ----------
+   Two gates, each on one edge of a tile. The path may go on from the tile of one gate to the tile of the other, as if they touched. The arrow of a gate
+   points into its own tile, which is the way the path comes out. A gate between two tiles closes that edge. Everything is drawn from `pos`, like the pairs. */
+const PORTS = [['#8a35e6', 'purple'], ['#f27a00', 'orange'], ['#1586ea', 'blue']];
+const heading = d => { const [q, r] = E.DIRS[d]; return [q + r / 2, r * 0.866]; }, gateAt = ([c, d]) => { const [x, y] = centre(c), [a, b] = heading(d); return [x + a / 2, y + b / 2]; };
+const shutAt = ([c, d]) => { const [q, r] = lv.cells[c], [a, b] = E.DIRS[d]; return lv.cells.some(([x, y]) => x === q + a && y === r + b); };
+/* a gate at (x, y) that opens towards `turn` degrees */
+const gate = ([x, y], turn, i, shut, on) => `<g class="pgate${on ? ' on' : ''}" data-port="${i}" style="--p:${PORTS[i][0]}" transform="translate(${x} ${y}) rotate(${turn}) scale(1.16)">${shut ? '<path class="wall" d="M0 -.27V.27"/><path class="wall in" d="M0 -.27V.27"/>' : ''}
+  <g class="ring"><ellipse class="rim" rx=".125" ry=".225"/><ellipse class="hole" rx=".088" ry=".185"/><path class="swirl" d="M.035 -.12Q-.06 -.03 .01 .03T-.03 .12"/></g><path class="way" d="M.075 -.1L.215 0L.075 .1Z"/></g>`;
+/* the dotted line between two gates: it leaves each one at the back */
+const beam = (a, out, b, back, i, cls) => { const k = 0.2 + Math.min(0.55, Math.hypot(a[0] - b[0], a[1] - b[1]) * 0.2), d = `M${a}C${[a[0] + out[0] * k, a[1] + out[1] * k]} ${[b[0] + back[0] * k, b[1] + back[1] * k]} ${b}`; return `<g class="beam ${cls}" style="--p:${PORTS[i][0]}"><path class="under" d="${d}"/><path class="dots" d="${d}"/></g>`; };
+function drawPortals() {
+  if (!W1 || !$('gates')) return; const at = e => gateAt(e).map((v, k) => v - origin[k]); let low = '', top = '';
+  lv.portals.forEach((p, i) => {
+    const [x, y] = p, f = pos.indexOf(x[0]), g = pos.indexOf(y[0]), on = f >= 0 && g >= 0 && Math.abs(f - g) === 1;
+    low += beam(at(x), heading(x[1]), at(y), heading(y[1]), i, on ? 'on' : ''); p.forEach(e => { const [a, b] = heading(E.opposite(e[1])); top += gate(at(e), Math.round(Math.atan2(b, a) * 180 / Math.PI), i, shutAt(e), on); });
+  });
+  if ($('beams').innerHTML !== low) $('beams').innerHTML = low; if (drawPortals.was !== top || !$('gates').firstChild) $('gates').innerHTML = drawPortals.was = top;
+}
+/* the path has gone through: both gates flare up */
+function warp(i) {
+  if (screen !== 'game' || !$('gates')) return; Sound.portal(); buzz([8, 40, 14]);
+  $('gates').querySelectorAll(`[data-port="${i}"] .ring`).forEach((r, k) => { const p = local(r); gsap.fromTo(r, { scale: 1.7 }, { scale: 1, duration: 0.7, delay: k * 0.12, ease: 'elastic.out(1.2,.4)', transformOrigin: '50% 50%', clearProps: 'all' }); setTimeout(() => FX.sparkle(p.x, p.y, 14, PORTS[i][0], 70), k * 120); });
+}
+
+const snapshot = () => history.push(pos.slice());
+/* Tries to put fruit f on cell c. `from` = where the dragged picture is now (app coordinates). */
+function tryPlace(f, c, from) {
+  const was = pos[f]; let base = pos.slice(), lost = [];
+  if (was >= 0) {                                 // moving a fruit that is already on the board
+    base[f] = -1;
+    if (!E.canPlace(adj, base, f, c, mate, touch)) { const r = E.removeFruit(pos, lv.fixed, f); base = r.pos; lost = r.removed.filter(x => x !== f); }
+  }
+  if (!E.canPlace(adj, base, f, c, mate, touch)) { illegal(f, c, base); return false; }
+  snapshot(); lost.forEach(x => sendHome(x)); base[f] = c; pos = base; selected = -1; hinted = null; stopHand();
+  if (pieces[f]) pieces[f].remove(); addPiece(f); refresh(); land(f, from);
+  return true;
+}
+function land(f, from) {
+  const p = pieces[f], to = local(p), img = p.firstChild, k = combo++;
+  gsap.timeline()
+    .fromTo(p, { x: from ? from.x - to.x : 0, y: from ? from.y - to.y : -70, scale: 1.3 }, { x: 0, y: 0, scale: 1, duration: 0.15, ease: 'power2.in', clearProps: 'transform' })
+    .add(() => {
+      Sound.pop(k); buzz(12); FX.juice(to.x, to.y, FRUITS[f].juice);
+      gsap.fromTo(tiles[pos[f]] || p, { y: 7 }, { y: 0, duration: 0.6, ease: 'elastic.out(1.4,.35)', clearProps: 'transform' });
+    })
+    .fromTo(img, { scaleX: 1.28, scaleY: 0.7, transformOrigin: '50% 90%' }, { scaleX: 1, scaleY: 1, duration: 0.65, ease: 'elastic.out(1.2,.35)', clearProps: 'transform' });
+  const m = mate[f], closed = m >= 0 && pos[m] >= 0; if (closed) setTimeout(() => { if (pos[f] >= 0 && pos[m] >= 0 && screen === 'game') chainUp(f); }, 190);
+  if (m >= 0 && !closed) setTimeout(() => { if (pos[f] >= 0 && pos[m] < 0 && screen === 'game' && !drag && !busy) { untie(); tie(f, local(pieces[f]), local(slots[m].querySelector('.pic'))); } }, 260);
+  const jump = [f - 1, f + 1].map(g => g >= 0 && g < n && pos[g] >= 0 ? E.portalOf(lv.portals, pos[f], pos[g]) : -1).find(i => i >= 0); if (jump !== undefined) setTimeout(() => warp(jump), 170);
+  cheer(f);
+  if (!pos.includes(-1)) win();
+  else if (teaching()) learn(700);
+  else if (!E.legalMoves(adj, pos, mate, touch).length) coach('No fruit fits next to the path now. Drag one back to the tray, or tap Undo.');
+  else if (closed) coach(`${nameOf(f)} and ${nameOf(m)} are linked!`, 2.5);
+  else if (m >= 0 && L < 104) coach(`Now the ${nameOf(m)} has to touch the ${nameOf(f)}. Keep a tile beside it free.`, 7);
+  else coach('');
+}
+/* The spoken word also pops up, tilted, in the emptier top corner of the board. It never takes a touch, and is gone in under three seconds. */
+let shoutSide = -1, shoutTimer, lastDrop = 0;
+function praise(group) {
+  if (!Sound.say(group, { delay: 0.3 })) return false;
+  const { i } = Sound.said[Sound.said.length - 1], el = $('shout'), last = tiles[pos[lastDrop]];
+  clearTimeout(shoutTimer); gsap.killTweensOf(el); el.style.visibility = 'hidden';
+  el.innerHTML = VOICE.text[i].split(' ').length > 2 ? VOICE.text[i].replace(/ (?=\S+$)/, '<br>') : VOICE.text[i].replace(' ', '<br>'); el.style.color = VOICE.colors[i];
+  const cover = side => { el.className = side > 0 ? 'right' : 'left'; const r = el.getBoundingClientRect(); let sum = 0;
+    tiles.forEach(t => { const q = t.getBoundingClientRect(), hit = Math.max(0, Math.min(r.right, q.right) - Math.max(r.left, q.left)) * Math.max(0, Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top)); sum += hit * (t === last ? 4 : 1); }); return sum; };
+  const other = cover(-shoutSide), same = cover(shoutSide); shoutSide = same < other * 0.8 ? shoutSide : -shoutSide;      // swap sides unless one is clearly emptier
+  el.className = shoutSide > 0 ? 'right' : 'left';
+  shoutTimer = setTimeout(() => { el.style.visibility = '';
+    gsap.fromTo(el, { scale: 0.2, autoAlpha: 0, rotation: shoutSide * 22, y: 14 }, { scale: 1, autoAlpha: 1, rotation: shoutSide * 11, y: 0, duration: 0.42, ease: 'back.out(2.4)' });
+    gsap.to(el, { autoAlpha: 0, y: -16, scale: 0.9, duration: 0.3, ease: 'power1.in', delay: VOICE.lines[i][1] + 0.55, overwrite: false }); }, 300);
+  return true;
+}
+function unshout() { clearTimeout(shoutTimer); gsap.killTweensOf('#shout'); $('shout').style.visibility = 'hidden'; }
+
+/* Announcer in play. He only praises fruits that stand on their right tiles. */
+function cheer(f) {
+  lastDrop = f; backing = false;
+  if (pos[f] !== lv.solution[f]) { streak = 0; owed = null; return; }
+  streak++; if (pos.filter(c => c < 0).length < 2) return;                     // the finish is about to speak for itself
+  const a = lv.fixed.filter(x => x < f).pop(), b = lv.fixed.find(x => x > f);   // did this fruit close a long gap between two clues?
+  if (a !== undefined && b !== undefined && b - a > 3 && pos.slice(a, b + 1).every((c, i) => c === lv.solution[a + i])) praise('section');
+  else if (streak === 3) owed = 'good';
+  else if (streak === 6) owed = 'great';
+  else if (streak >= 10 && streak % 4 === 2) owed = 'wow';
+  if (owed && praise(owed)) owed = null;                     // still talking? the praise waits for the next right move
+}
+function illegal(f, c, base) {
+  combo = streak = 0; owed = null; Sound.error(); buzz([25, 40, 25]);
+  const t = tiles[c]; t.classList.add('bad'); setTimeout(() => t.classList.remove('bad'), 480);
+  gsap.fromTo(t, { x: -5 }, { x: 0, duration: 0.45, ease: 'elastic.out(2,.22)', clearProps: 'transform' });
+  const near = [f - 1, f + 1].filter(g => g >= 0 && g < n), on = near.filter(g => base[g] >= 0);
+  const m = mate[f], apart = m >= 0 && base[m] >= 0 && E.canPlace(adj, base, f, c);          // fine for the alphabet, but not for the chain
+  const walled = lv.portals.length && on.some(g => !adj[c].includes(base[g]) && E.neighbours(lv.cells)[c].includes(base[g]));
+  coach(base.includes(c) ? 'That tile is taken.' : apart ? `${nameOf(f)} is linked to ${nameOf(m)}. They have to touch${adj[c].includes(base[m]) ? ', and a portal is not enough' : ''}.` : walled ? 'The path cannot cross where a portal stands. It has to go through.' : on.length ? `${nameOf(f)} has to touch ${on.map(nameOf).join(' and ')}${lv.portals.length ? ', or reach it through a portal' : ''}.` : `${nameOf(f)} has to wait for ${near.map(nameOf).join(' or ')}.`, 3.5);
+}
+/* a placed fruit flies back to its tray place */
+function sendHome(f, from) {
+  const p = pieces[f]; if (!p) return; const a = from || local(p), s = local(slots[f].querySelector('.pic')), full = slots[f].querySelector('.full'); p.remove(); pieces[f] = null; fly(f, a, s, full);
+}
+function fly(f, a, b, reveal) {
+  const m = new Image(); m.src = src(f); m.alt = ''; $('fxFruit').append(m); reveal.style.opacity = 0; const w = b.w * 0.96; m.style.width = w + 'px';
+  gsap.fromTo(m, { x: a.x - w / 2, y: a.y - w / 2, scale: a.w / w }, { x: b.x - w / 2, y: b.y - w / 2, scale: 1, duration: 0.32, ease: 'power2.inOut', onComplete() { m.remove(); reveal.style.opacity = ''; gsap.fromTo(reveal, { scale: 1.2 }, { scale: 1, duration: 0.4, ease: 'elastic.out(1,.4)', clearProps: 'scale' }); } });
+}
+/* A wrong turn counts once, when fruits that stood on wrong tiles are taken back. Taking a long wrong path apart fruit by fruit is still one,
+   and neither a refused move nor taking back a fruit that was right costs anything. */
+function wrongTurn(gone) { if (!backing && gone.some(f => pos[f] !== lv.solution[f])) { count.wrong++; backing = true; } }
+/* takes fruit f off the board, together with every fruit that depended on it */
+function takeBack(f, from) {
+  const r = E.removeFruit(pos, lv.fixed, f); if (!r.removed.length) return;
+  snapshot(); wrongTurn(r.removed); combo = streak = 0; owed = null; hinted = null; r.removed.forEach((x, i) => sendHome(x, i ? null : from)); pos = r.pos; refresh(); Sound.undo();
+  if (r.removed.length > 1) coach(`${r.removed.slice(1).map(nameOf).join(', ')} lost the link to a clue and went back too.`, 4); else coach('');
+  learn(r.removed.length > 1 ? 3600 : 600);
+}
+$('undo').onclick = () => {
+  if (busy || drag || !history.length) return; const to = history.pop(); wrongTurn(pos.map((c, f) => c >= 0 && to[f] !== c ? f : -1).filter(f => f >= 0)); combo = streak = 0; owed = null; selected = -1; hinted = null;
+  for (let f = 0; f < n; f++) if (pos[f] !== to[f] && pos[f] >= 0) sendHome(f);
+  const back = []; for (let f = 0; f < n; f++) if (pos[f] !== to[f] && to[f] >= 0) back.push(f);
+  pos = to; back.forEach(f => { const p = addPiece(f); gsap.from(p, { scale: 0, duration: 0.4, ease: 'back.out(2)', clearProps: 'transform' }); });
+  refresh(); Sound.undo(); coach(''); learn(600);
+};
+$('restart').onclick = () => {
+  if (busy || drag) return; Sound.undo(); count = { hints: 0, wrong: 0 }; backing = false; seconds = 0; back = false; coach(''); resetBoard();      // a clean start: three stars are possible again
+  layout();
+  gsap.from(pieces.filter(Boolean), { scale: 0, duration: 0.45, stagger: 0.05, ease: 'back.out(2)', clearProps: 'transform' }); learn(500);
+};
+function showHints() { $('hintLeft').textContent = save.hints; $('hint').classList.toggle('empty', !save.hints); $('hint').setAttribute('aria-label', `Hint, ${save.hints} left`); }
+/* Hint: uses one of the player's saved hints. Tapping again while the same hint is still on the board is free.
+   It points at a fruit that blocks the path, or else shows one correct next tile. */
+$('hint').onclick = () => {
+  if (busy || drag) return;
+  if (!hinted && save.hints < 1) { nudge($('hint')); coach('No hints left. Buy one in the Fruit Shop.', 4); openShop(); return; }
+  stopHand();
+  if (!hinted) {
+    const S = lv.solution, wrong = pos.map((c, f) => f).filter(f => pos[f] >= 0 && pos[f] !== S[f]);
+    if (wrong.length) hinted = { wrong: wrong.find(f => [f - 1, f + 1].some(g => g >= 0 && g < n && pos[g] === S[g])) ?? wrong[0] };
+    else { const m = E.legalMoves(adj, pos, mate, touch).filter(([f, c]) => S[f] === c); m.sort((a, b) => E.legalMoves(adj, pos, mate, touch).filter(x => x[0] === a[0]).length - E.legalMoves(adj, pos, mate, touch).filter(x => x[0] === b[0]).length); hinted = { f: m[0][0], c: m[0][1] }; }
+    count.hints++; save.hints--; store(); gsap.fromTo('#hintLeft', { scale: 1.7 }, { scale: 1, duration: 0.6, ease: 'elastic.out(1.2,.4)', clearProps: 'transform' });
+  }
+  Sound.hint(); refresh();
+  if (hinted.wrong !== undefined) { pieces[hinted.wrong].classList.add('wrong'); coach(`${nameOf(hinted.wrong)} blocks the path here. Drag it back to the tray.`); }
+  else { const t = tiles[hinted.c]; t.classList.add('hinted'); t.insertAdjacentHTML('beforeend', `<img class="ghost" src="${src(hinted.f)}" alt="">`); slots[hinted.f].classList.add('hinted'); const p = local(t); FX.sparkle(p.x, p.y, 12); coach(`${nameOf(hinted.f)} fits on the glowing tile.`); }
+};
+setInterval(() => { if (screen === 'game' && !busy && $('settings').hidden && !document.hidden) seconds++; }, 1000);
+
+/* ---------- drag and drop, plus tap-to-select ---------- */
+let drag = null;
+function cellAt(x, y) {
+  if (!drag || !drag.box) { const b = $('board').getBoundingClientRect(), a = app.getBoundingClientRect(), o = [a.left - b.left, a.top - b.top]; if (drag) drag.box = o; else cellAt.box = o; }
+  const [ox, oy] = drag ? drag.box : cellAt.box; let best = -1, bd = 0.6;
+  lv.cells.forEach((_, i) => { const [cx, cy] = centre(i), d = Math.hypot((x + ox) / W1 - (cx - origin[0]), (y + oy) / W1 - (cy - origin[1])); if (d < bd) { bd = d; best = i; } });
+  return best;
+}
+$('game').addEventListener('pointerdown', e => {
+  if (busy || drag || e.button > 0) return;
+  const s = e.target.closest('.slot'), p = e.target.closest('.piece'), t = e.target.closest('.tile'); let f = -1, board = false;
+  if (s && !s.classList.contains('used')) f = +s.dataset.fruit; else if (p) { f = +p.dataset.fruit; board = true; } else if (!t) return;
+  const a = app.getBoundingClientRect();
+  drag = { id: e.pointerId, f, board, tile: t ? +t.dataset.cell : -1, x0: e.clientX, y0: e.clientY, ax: a.left, ay: a.top, lift: e.pointerType === 'mouse' ? 0 : 38, on: false, over: -1, locked: board && lv.fixed.includes(f) };
+});
+addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return; const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+  if (!drag.on) {
+    if (Math.hypot(dx, dy) < 7 || drag.f < 0) return;
+    if (drag.locked) { gsap.fromTo(pieces[drag.f], { rotation: -8 }, { rotation: 0, duration: 0.5, ease: 'elastic.out(2,.25)' }); coach('Fruits on gold tiles are clues. They stay in place.', 3); drag = null; return; }
+    drag.on = true; stopHand(); untie(); selected = -1; refresh();
+    const el = drag.board ? pieces[drag.f] : slots[drag.f].querySelector('.full'), r = local(el), w = W1 * 0.82; drag.el = el; el.style.visibility = 'hidden';
+    const g = new Image(); g.src = src(drag.f); g.alt = ''; g.style.width = w + 'px'; $('fxFruit').append(g); drag.g = g; drag.w = w;
+    gsap.set(g, { x: r.x - w / 2, y: r.y - w / 2, scale: r.w / w }); gsap.to(g, { scale: 1.12, duration: 0.2, ease: 'back.out(3)' });
+    drag.qx = gsap.quickTo(g, 'x', { duration: 0.07, ease: 'power2.out' }); drag.qy = gsap.quickTo(g, 'y', { duration: 0.07, ease: 'power2.out' }); drag.qr = gsap.quickTo(g, 'rotation', { duration: 0.25 });
+    Sound.pick(); buzz(6);
+  }
+  drag.x = e.clientX - drag.ax; drag.y = e.clientY - drag.ay - drag.lift;
+  drag.qx(drag.x - drag.w / 2); drag.qy(drag.y - drag.w / 2); drag.qr(Math.max(-16, Math.min(16, (e.movementX || 0) * 1.6)));
+  const c = cellAt(drag.x, drag.y); if (c !== drag.over) { if (drag.over >= 0) tiles[drag.over].classList.remove('over'); if (c >= 0 && (pos.indexOf(c) < 0 || pos[drag.f] === c)) tiles[c].classList.add('over'); drag.over = c; }
+});
+function endDrag(e, cancelled) {
+  if (!drag || e.pointerId !== drag.id) return; const d = drag; drag = null; if (d.on && lv.links.length) drawLinks();
+  if (!d.on) { if (!cancelled) tap(d); return; }
+  if (d.over >= 0) tiles[d.over].classList.remove('over');
+  gsap.killTweensOf(d.g); d.g.remove(); d.el.style.visibility = '';
+  const at = { x: d.x, y: d.y, w: d.w }; let c = d.over; if (c < 0) c = cellAt(d.x, d.y + d.lift);
+  const home = () => { if (d.board) { const p = pieces[d.f], r = local(p); gsap.from(p, { x: at.x - r.x, y: at.y - r.y, duration: 0.3, ease: 'power2.out', clearProps: 'transform' }); } else { const pic = slots[d.f].querySelector('.pic'); fly(d.f, at, local(pic), d.el); } };
+  if (cancelled) { home(); learn(500); return; }
+  if (c >= 0) { if (pos[d.f] === c) { home(); learn(500); } else if (!tryPlace(d.f, c, at)) { home(); learn(3600); } return; }
+  if (d.board) takeBack(d.f, at); else { home(); learn(500); }
+}
+addEventListener('pointerup', e => endDrag(e)); addEventListener('pointercancel', e => endDrag(e, true));
+function tap(d) {
+  if (d.f >= 0 && !d.board) { selected = selected === d.f ? -1 : d.f; Sound.pick(); refresh(); if (selected >= 0) coach(`${nameOf(d.f)}: now tap a tile.`, 4); }
+  else if (d.board) { gsap.fromTo(pieces[d.f].firstChild, { scale: 1.25 }, { scale: 1, duration: 0.5, ease: 'elastic.out(1.2,.4)' }); Sound.pick(); coach(nameOf(d.f), 2); }
+  else if (d.tile >= 0 && selected >= 0) tryPlace(selected, d.tile, null);
+}
+$('game').addEventListener('keydown', e => {      // keyboard: Enter picks and places, Backspace takes back
+  const s = e.target.closest('.slot'), t = e.target.closest('.tile'); if (busy || !(s || t)) return;
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (s && !s.classList.contains('used')) tap({ f: +s.dataset.fruit, tile: -1 }); else if (t) tap({ f: -1, tile: +t.dataset.cell }); }
+  if (t && (e.key === 'Backspace' || e.key === 'Delete')) { const f = pos.indexOf(+t.dataset.cell); if (f >= 0) takeBack(f); }
+});
+document.addEventListener('touchmove', e => { if (!e.target.closest('#mapScroll,#shopList,#pack .panel,#players .panel,#howto .panel,input')) e.preventDefault(); }, { passive: false });
+document.addEventListener('contextmenu', e => e.preventDefault());
+
+/* ---------- winning ---------- */
+let earned = 0;
+async function win() {
+  busy = true; coach(''); const level = L; earned = E.stars({ ...count, seconds, tiles: n });
+  const best = Purse.best(save, level), before = Purse.coins(save); save.stars[level] = Math.max(save.stars[level] || 0, earned); save.paid[level] = Math.max(best, earned);   // only stars above the best ever pay
+  const gain = Purse.coins(save) - before, first = save.unlocked === level; if (first) save.unlocked = level + 1; store(); pendingHop = first ? 1 : 0;
+  await wait(0.65);
+  for (let f = 0; f < n; f++) {
+    if (L !== level || screen !== 'game') return;
+    const p = local(pieces[f]); Sound.glow(f); FX.sparkle(p.x, p.y, 8, '#fff7b0', 50);
+    gsap.timeline().to(pieces[f], { y: -W1 * 0.24, scale: 1.24, duration: 0.15, ease: 'power2.out' }).to(pieces[f], { y: 0, scale: 1, duration: 0.5, ease: 'bounce.out' }); await wait(0.13);
+  }
+  await wait(0.45); if (L !== level || screen !== 'game') return;
+  Sound.win(); FX.confetti(level % PER_WORLD ? 80 : 140); buzz([20, 50, 20, 50, 40]);
+  $('winTitle').textContent = SUPER_HARD.includes(level) ? 'Super hard? Done!' : ['', 'Path complete!', 'Lovely path!', 'Perfect path!'][earned];
+  $('winText').textContent = earned === 3 ? `Level ${level} finished with all three stars.` : earned === 2 ? 'Fewer wrong turns will earn the third star.' : 'You made it through. Replay any time for more stars.';
+  $('winCoins').className = gain ? 'gain' : 'none'; $('winCoins').innerHTML = gain ? `${icon('coin')}<b>+${gain}</b>` : best === 3 ? 'All 300 coins of this level are yours already.' : `Beat your best of ${best} ${best === 1 ? 'star' : 'stars'} for more coins.`; $('winCoins').style.visibility = gain ? 'hidden' : '';
+  $('winStars').innerHTML = [0, 1, 2].map(() => `<div>${icon('nostar')}</div>`).join('');
+  $('winRow').innerHTML = pos.map((c, f) => `<img src="${src(f)}" alt="" style="width:${Math.min(16, 118 / n)}%">`).join('');
+  openOverlay('done'); $('continue').focus({ preventScroll: true });
+  if (!calm) gsap.fromTo('#winRow img', { y: 0 }, { y: -10, duration: 0.3, stagger: { each: 0.09, repeat: -1, repeatDelay: 1.4, yoyo: false }, ease: 'sine.inOut', yoyo: true, repeat: 1 });
+  await wait(0.5);
+  for (let i = 0; i < earned; i++) {
+    if ($('done').hidden) return; const box = $('winStars').children[i]; if (!box) return; box.insertAdjacentHTML('beforeend', icon('star')); const s = box.lastChild;
+    gsap.fromTo(s, { scale: 3.2, rotation: -120, opacity: 0 }, { scale: 1, rotation: 0, opacity: 1, duration: 0.38, ease: 'power3.in' }); await wait(0.36);
+    Sound.star(i); buzz(18); const p = local(box); FX.sparkle(p.x, p.y, 14, '#fff27a', 90); gsap.fromTo(box, { scale: 1.25 }, { scale: 1, duration: 0.5, ease: 'elastic.out(1.2,.4)' }); await wait(0.2);
+  }
+  if (gain && !$('done').hidden) {
+    const w = $('winCoins'), n = w.querySelector('b'), o = { v: 0 }; w.style.visibility = ''; gsap.fromTo(w, { scale: 0.3 }, { scale: 1, duration: 0.5, ease: 'back.out(2.4)', clearProps: 'transform' });
+    for (let i = 0; i < gain / COINS_PER_STAR; i++) setTimeout(() => Sound.coin(i), i * 130); gsap.to(o, { v: gain, duration: 0.55, ease: 'power1.out', onUpdate() { n.textContent = '+' + Math.round(o.v); } }); const p = local(w.firstChild); FX.sparkle(p.x, p.y, 12, '#ffe169', 80);
+  }
+  if (earned === 3) Sound.sparkle();
+  if (!$('done').hidden) Sound.say('done' + earned, { delay: earned === 3 ? 0.55 : 0.3, must: true });
+}
+$('continue').onclick = () => {
+  Sound.click(); closeOverlay('done');
+  if (L % PER_WORLD === 0) worldFinale(worldOf(L)); else { world = worldOf(L); show('map'); }
+};
+$('replay').onclick = () => { Sound.click(); closeOverlay('done'); pendingHop = 0; startLevel(L); if (screen === 'game') enter(); };
+/* Level 25 of a world: celebrate, then reveal and open the next world. */
+async function worldFinale(w) {
+  const o = $('orbit'), nx = WORLDS[w + 1], built = worldBuilt(w + 1), many = LEVELS[lastOf(w) - 1].cells.length, btn = $('worldBtn');
+  $('worldTitle').innerHTML = `${WORLDS[w].name}<br>complete!`; $('worldStars').textContent = `${starsIn(w)} of ${PER_WORLD * 3} stars`;
+  btn.textContent = built ? `Enter ${nx.name}` : 'Back to map'; btn.style.visibility = 'hidden';
+  o.innerHTML = icon('star') + [...Array(many)].map((_, f) => `<img src="${art(f)}" alt="">`).join('');
+  $('worldDone').hidden = false; gsap.fromTo('#worldDone', { clipPath: 'circle(0% at 50% 34%)' }, { clipPath: 'circle(120% at 50% 34%)', duration: 1.1, ease: 'power2.inOut', clearProps: 'clipPath' });
+  Sound.world(); buzz([30, 60, 30, 60, 90]); const wd = Math.min(app.clientWidth * (many > 10 ? Math.min(0.125, 2.25 / many) : 0.17), 88), r = Math.min(app.clientWidth * 0.4, app.clientHeight * 0.255), s = { a: 0, k: 0 };
+  const put = () => o.querySelectorAll('img').forEach((m, i) => { const a = s.a + i / many * Math.PI * 2 - Math.PI / 2; m.style.width = wd + 'px'; m.style.transform = `translate(${Math.cos(a) * r * s.k - wd / 2}px,${Math.sin(a) * r * s.k - wd / 2}px) scale(${0.3 + 0.7 * s.k})`; }); put();
+  gsap.to(s, { k: 1, duration: 1.6, delay: 0.5, ease: 'elastic.out(1,.6)', onUpdate: put });
+  if (!calm) gsap.to(s, { a: Math.PI * 2, duration: 26, ease: 'none', repeat: -1, onUpdate: put, id: 'orbit' });
+  gsap.from(['#worldTitle', '#worldStars'], { scale: 0, duration: 0.7, stagger: 0.18, delay: 0.9, ease: 'back.out(2)', clearProps: 'transform' }); FX.confetti(150);
+  setTimeout(() => Sound.say('world', { must: true }), 1500);
+  await wait(4.6); if ($('worldDone').hidden) return;
+  if (nx) {                                       // the star turns into a window on the next world, and its lock breaks
+    const old = o.querySelector('svg'), v = document.createElement('div'); v.className = 'worldArt'; v.style.backgroundImage = `url(${nx.thumb})`; v.style.backgroundPosition = nx.focus; v.innerHTML = icon('lock'); if (!built) v.style.filter = 'saturate(.55)';
+    gsap.to(old, { scale: 0, rotation: 180, transformOrigin: '50% 50%', duration: 0.35, ease: 'back.in(2)', onComplete: () => old.remove() }); o.append(v);
+    gsap.fromTo(v, { scale: 0, xPercent: -50, yPercent: -50 }, { scale: 1, duration: 0.8, delay: 0.25, ease: 'elastic.out(1,.6)' }); Sound.hint(); await wait(1.1);
+    if (built) {
+      const lock = v.firstChild; gsap.fromTo(lock, { rotation: -14 }, { rotation: 14, duration: 0.07, repeat: 9, yoyo: true, transformOrigin: '50% 60%' }); await wait(0.75);
+      const p = local(v); Sound.world(); buzz([20, 30, 60]); FX.sparkle(p.x, p.y, 34, '#fffbe0', 170); FX.confetti(110); gsap.to(lock, { scale: 2.4, opacity: 0, duration: 0.45, ease: 'power2.out' }); Sound.say('next', { delay: 1.1, must: true });
+    }
+    const T = $('worldTitle'), P = $('worldStars'); gsap.fromTo([T, P], { scale: 1 }, { scale: 0.6, opacity: 0, duration: 0.18, onComplete() {
+      T.innerHTML = built ? `${nx.name}<br>unlocked!` : `Next: ${nx.name}`; P.textContent = built ? `Levels ${firstOf(w + 1)}–${lastOf(w + 1)}` : `Levels ${firstOf(w + 1)}–${lastOf(w + 1)} are growing`;
+      gsap.to([T, P], { scale: 1, opacity: 1, duration: 0.6, stagger: 0.1, ease: 'back.out(2.2)', clearProps: 'transform,opacity' }); } });
+    await wait(0.6);
+  }
+  btn.style.visibility = ''; gsap.from(btn, { scale: 0, duration: 0.6, ease: 'back.out(2)', clearProps: 'transform' }); btn.focus({ preventScroll: true });
+  btn.onclick = () => { btn.onclick = null; Sound.click(); const x = gsap.getById('orbit'); if (x) x.kill(); closeOverlay('worldDone'); if (built) travel(w + 1); else { world = w; show('map'); } };
+}
+
+/* ---------- coins and the fruit shop ---------- */
+const thousands = v => Math.round(v).toLocaleString('en-US');
+let shown = null, coinTween;                                             // the balance as it is on the screen now; it runs towards the real one
+function drawCoins(now) {
+  const to = Purse.coins(save), put = v => { shown = v; document.querySelectorAll('.coins').forEach(b => { b.textContent = thousands(v); }); };
+  if (coinTween) coinTween.kill(); if (shown === null || now || calm || shown === to) return put(to);
+  const o = { v: shown }; coinTween = gsap.to(o, { v: to, duration: Math.min(1.4, 0.6 + Math.abs(to - shown) / 9000), delay: 0.25, ease: 'power2.out', onUpdate: () => put(o.v), onComplete: () => put(to) });
+  document.querySelectorAll('.coinPill svg').forEach(s => gsap.fromTo(s, { rotationY: 0 }, { rotationY: 720, duration: 1, delay: 0.25, ease: 'power2.out', clearProps: 'transform' }));
+}
+/* Every fruit on the screen changes its look at once. The pictures keep their size and place, so the puzzle stays the same. */
+function reskin() {
+  document.querySelectorAll('#app img').forEach(m => { if (m.closest('#shop,#pack,#unlocked')) return; const k = /img\/(?:skins\/\w+\/)?(\w+)\.webp$/.exec(m.src), f = k ? FRUITS.findIndex(F => F.id === k[1]) : -1; if (f >= 0 && !m.src.endsWith('/' + art(f))) m.src = art(f); });
+  if (save.skin) setTimeout(() => FRUITS.forEach((_, f) => { new Image().src = art(f); }), 2500);
+}
+const byId = id => FRUITS.findIndex(F => F.id === id), SHOWN = ['strawberry', 'apple', 'pineapple', 'banana', 'grapes', 'watermelon', 'cherry', 'orange', 'kiwi', 'lemon', 'dragonfruit', 'quince'].map(byId);
+const TRIO = { '': [1, 0, 6], summer: [11, 22, 0], chocolate: [1, 18, 2], pixel: [2, 15, 10], gummy: [6, 18, 14], halloween: [15, 0, 11], frozen: [10, 22, 18], golden: [6, 15, 3] };
+const CLASSIC = { id: '', name: 'Classic Fruits', price: 0, blurb: 'The fruits you started with. Always yours.' };
+const packOf = id => SKINS.find(s => s.id === id) || CLASSIC, owned = id => !id || save.skins.includes(id);
+const stateOf = s => save.skin === s.id ? 'on' : owned(s.id) ? 'owned' : Purse.coins(save) >= s.price ? 'can' : 'locked';
+const priceTag = s => `<span class="price">${icon('coin')}${thousands(s.price)}</span>`;
+/* Two shelves: everything there is, and the locker with the looks the player has. In the locker one tap puts a look on. */
+let locker = false, sureHint = false, sureTimer;
+/* Extra hints stand on top of the shop. Bought with two taps, like the collections. */
+function hintCard() {
+  const have = Purse.coins(save), can = have >= HINT_PRICE, left = HINT_PRICE - have, n = save.hints;
+  return `<div class="hintCard"><span class="bulb">${icon('bulb')}<b id="hintsHeld">${n}</b></span><span class="what"><b>Extra hint</b><span>You have ${n} ${n === 1 ? 'hint' : 'hints'}. A hint shows one right move, or a fruit that blocks the path.</span>${can
+    ? `<button class="btn ${sureHint ? 'coral' : 'honey'}" id="buyHint" aria-label="${sureHint ? 'Tap again to buy' : `Buy one hint for ${thousands(HINT_PRICE)} coins`}">${sureHint ? 'Tap again to buy' : `Buy for ${icon('coin')}${thousands(HINT_PRICE)}`}</button>`
+    : `<span class="foot"><span class="price">${icon('coin')}${thousands(HINT_PRICE)}</span><span class="saved"><i style="width:${Math.max(3, have / HINT_PRICE * 100)}%"></i><em>${thousands(left)} to go</em></span></span>`}</span></div>`;
+}
+function redrawHint() { const c = $('shopList').querySelector('.hintCard'); if (c) c.outerHTML = hintCard(); }
+function tapHint() {
+  clearTimeout(sureTimer); if (!sureHint) { sureHint = true; Sound.click(); redrawHint(); sureTimer = setTimeout(() => { sureHint = false; redrawHint(); }, 4000); return; }
+  sureHint = false; const next = Purse.buyHint(save); if (!next) return redrawHint();
+  save = next; store(); Players.confirm(); Sound.buy(); buzz([20, 40, 30]); drawCoins(); showHints(); drawShop(); coach('');
+  const from = local($('shop').querySelector('.coinPill svg')), b = $('shopList').querySelector('.bulb'), to = local(b);
+  if (!calm) for (let i = 0; i < 6; i++) { const c = document.createElement('div'); c.className = 'flyCoin'; c.innerHTML = icon('coin'); $('fxFruit').append(c); gsap.fromTo(c, { x: from.x - 14, y: from.y - 14, scale: 0.6 }, { x: to.x - 14, y: to.y - 14, scale: 1.1, rotation: 200, duration: 0.45, delay: i * 0.05, ease: 'power2.in', onComplete: () => c.remove() }); }
+  setTimeout(() => { if ($('shop').hidden) return; FX.sparkle(to.x, to.y, 20, '#ffe169', 100); const n = $('hintsHeld'); if (n) gsap.fromTo(n.parentNode, { scale: 1.3 }, { scale: 1, duration: 0.7, ease: 'elastic.out(1.2,.4)', clearProps: 'transform' }); }, calm ? 0 : 560);
+}
+function drawShop() {
+  const have = Purse.coins(save), mine = [CLASSIC, ...SKINS.filter(s => owned(s.id))];
+  $('tabAll').setAttribute('aria-selected', !locker); $('tabMine').setAttribute('aria-selected', locker); $('mineCount').textContent = mine.length; $('shopList').classList.toggle('mine', locker);
+  if (locker) {
+    $('shopList').innerHTML = mine.map(s => { const on = save.skin === s.id; return `<button class="pack ${s.id || 'classic'} ${on ? 'on' : 'owned'}" data-wear="${s.id}" aria-pressed="${on}" aria-label="${s.name}${on ? ', equipped' : ', tap to equip'}"><span class="stage"><i class="awning"></i>${(TRIO[s.id] || TRIO['']).map(f => `<img src="${artIn(f, s.id)}" alt="">`).join('')}</span><span class="about"><b>${s.name.replace(' Fruits', '')}</b><span class="tag ${on ? 'on' : ''}">${on ? 'Equipped' : 'Equip'}</span></span></button>`; }).join('')
+      + (mine.length < 2 ? '<p class="none">Collections you buy in the shop wait for you here.</p>' : '');
+    return;
+  }
+  $('shopList').innerHTML = hintCard() + [...SKINS.filter(s => !s.off || owned(s.id)), CLASSIC].map(s => {
+    const st = stateOf(s), left = s.price - have, foot = st === 'on' ? '<span class="tag on">Equipped</span>' : st === 'owned' ? '<span class="tag">Owned</span>' : priceTag(s);
+    return `<button class="pack ${s.id || 'classic'} ${st}" data-pack="${s.id}" aria-label="${s.name}, ${{ on: 'equipped', owned: 'owned', can: `${thousands(s.price)} coins, you can buy it`, locked: `${thousands(s.price)} coins, ${thousands(left)} to go` }[st]}">
+      <span class="stage"><i class="awning"></i>${(TRIO[s.id] || TRIO['']).map(f => `<img src="${artIn(f, s.id)}" alt="">`).join('')}${st === 'locked' ? `<span class="lock">${icon('lock')}</span>` : ''}</span>
+      <span class="about"><b>${s.name}</b><span class="blurb">${s.blurb}</span><span class="foot">${foot}${st === 'can' ? '<span class="tag can">You can buy it!</span>' : st === 'locked' ? `<span class="saved"><i style="width:${Math.max(3, have / s.price * 100)}%"></i><em>${thousands(left)} to go</em></span>` : ''}</span></span></button>`;
+  }).join('');
+}
+['tabAll', 'tabMine'].forEach((t, i) => { $(t).onclick = () => { if (locker === !!i) return; locker = !!i; Sound.click(); drawShop(); $('shopList').scrollTop = 0; if (!calm) gsap.from($('shopList').children, { scale: 0.9, autoAlpha: 0, duration: 0.3, stagger: 0.03, ease: 'back.out(1.6)', clearProps: 'all' }); }; });
+function openShop() {
+  locker = sureHint = false;
+  drawCoins(true); drawShop(); const o = $('shop'); o.hidden = false; $('shopList').scrollTop = 0;
+  gsap.fromTo(o, { yPercent: 100 }, { yPercent: 0, duration: 0.42, ease: 'power3.out', clearProps: 'transform' });
+  if (!calm) gsap.from([...$('shopList').children].slice(0, 4), { y: 70, autoAlpha: 0, duration: 0.5, delay: 0.15, stagger: 0.07, ease: 'back.out(1.5)', clearProps: 'all' });
+}
+const closeShop = () => gsap.to($('shop'), { yPercent: 100, duration: 0.3, ease: 'power2.in', clearProps: 'transform', onComplete() { $('shop').hidden = true; } });
+let packId = '', sureBuy = false;
+function drawPack() {
+  const s = packOf(packId), st = stateOf(s), b = $('packGo'), left = s.price - Purse.coins(save);
+  $('packName').textContent = s.name; $('packBlurb').textContent = s.blurb;
+  b.className = 'btn wide ' + { on: 'lav', owned: 'sage', can: sureBuy ? 'coral' : 'honey', locked: 'lav' }[st]; b.disabled = st === 'locked' || (st === 'on' && !packId);
+  b.innerHTML = { on: packId ? 'Unequip' : 'Equipped', owned: 'Equip', can: sureBuy ? 'Tap again to buy' : `Buy for ${icon('coin')}${thousands(s.price)}`, locked: `${icon('lock')}${thousands(left)} more coins` }[st];
+  $('packNote').textContent = { on: packId ? 'You are wearing this collection.' : 'You are wearing the classic look.', owned: 'Yours for good. Change looks whenever you like.', can: sureBuy ? `You will have ${thousands(-left)} coins left.` : 'One price for every fruit, also those of future worlds.', locked: 'Every new star earns 100 coins.' }[st];
+}
+function openPack(id) {
+  packId = id; sureBuy = false; const hex = `<svg viewBox="0 0 100 114" aria-hidden="true"><path class="side" d="${roundHex(50, 61, 52, 0.2)}"/><path class="face" d="${roundHex(50, 54, 52, 0.2)}"/></svg>`;
+  $('packGrid').className = id || 'classic'; $('packGrid').innerHTML = SHOWN.map(f => `<span>${hex}<img src="${artIn(f, id)}" alt="${FRUITS[f].name}"></span>`).join(''); drawPack(); openOverlay('pack'); $('pack').querySelector('.panel').scrollTop = 0;
+  if (!calm) gsap.from('#packGrid img', { scale: 0, duration: 0.45, delay: 0.12, stagger: 0.03, ease: 'back.out(2)', clearProps: 'transform' });
+}
+function equip(id) {
+  if (!owned(id)) return; save.skin = id; store(); reskin(); drawWho(); drawShop(); Sound.sparkle(); buzz(20);
+}
+$('shopList').addEventListener('click', e => { if (e.target.closest('#buyHint')) return tapHint(); const c = e.target.closest('.pack'); if (!c) return;
+  if (c.dataset.wear !== undefined) { const id = c.dataset.wear; if (id === save.skin) return Sound.click(); equip(id); const n = $('shopList').querySelector('.pack.on'), p = local(n); FX.sparkle(p.x, p.y, 18, '#fff6a0', 110); gsap.fromTo(n, { scale: 0.93 }, { scale: 1, duration: 0.5, ease: 'elastic.out(1.2,.5)', clearProps: 'transform' }); return; }
+  Sound.click(); openPack(c.dataset.pack); });
+$('packGo').onclick = () => {
+  const s = packOf(packId), st = stateOf(s);
+  if (st === 'on') { equip(''); drawPack(); return; }
+  if (st === 'owned') { equip(packId); drawPack(); const p = local($('packGrid')); FX.sparkle(p.x, p.y, 26, '#fff6a0', 150); return; }
+  if (st !== 'can') return nudge($('packGo'));
+  if (!sureBuy) { sureBuy = true; Sound.click(); drawPack(); return; }
+  const next = Purse.buy(save, packId); sureBuy = false; if (!next) return drawPack();
+  save = next; store(); Players.confirm(); celebrate(s);
+};
+/* A new collection: the coins leave the purse, then its fruits burst out. */
+async function celebrate(s) {
+  Sound.buy(); buzz([20, 40, 20, 40, 80]); drawCoins(); const from = local($('shop').querySelector('.coinPill svg')), to = local($('packGrid'));
+  if (!calm) for (let i = 0; i < 9; i++) { const c = document.createElement('div'); c.className = 'flyCoin'; c.innerHTML = icon('coin'); $('fxFruit').append(c); gsap.fromTo(c, { x: from.x - 14, y: from.y - 14, scale: 0.6 }, { x: to.x - 14 + (i % 3 - 1) * 60, y: to.y - 14 + (Math.floor(i / 3) - 1) * 50, scale: 1.3, rotation: 200, duration: 0.55, delay: i * 0.05, ease: 'power2.in', onComplete() { FX.sparkle(to.x, to.y, 3, '#ffe169', 90); c.remove(); } }); }
+  await wait(calm ? 0.1 : 0.95); closeOverlay('pack'); drawShop(); const o = $('unlocked'), ring = $('unlockRing');
+  $('unlockName').textContent = s.name; $('unlockStay').textContent = save.skin ? `Keep ${packOf(save.skin).name}` : 'Not now'; o.className = 'overlay world got ' + s.id;
+  const T = TRIO[s.id], out = SHOWN.filter(f => !T.includes(f)).slice(0, 9); ring.innerHTML = out.map(f => `<img src="${artIn(f, s.id)}" alt="">`).join('') + `<img class="hero" src="${artIn(T[1], s.id)}" alt="">`;
+  o.hidden = false; gsap.fromTo(o, { clipPath: 'circle(0% at 50% 36%)' }, { clipPath: 'circle(120% at 50% 36%)', duration: 0.7, ease: 'power2.inOut', clearProps: 'clipPath' }); FX.confetti(160);
+  const R = Math.min(app.clientWidth * 0.36, app.clientHeight * 0.21), wd = Math.min(app.clientWidth * 0.19, 84);
+  ring.querySelectorAll('img:not(.hero)').forEach((m, i) => { const a = i / out.length * Math.PI * 2 - Math.PI / 2; m.style.width = wd + 'px'; gsap.fromTo(m, { x: -wd / 2, y: -wd / 2, scale: 0, rotation: -120 }, { x: Math.cos(a) * R - wd / 2, y: Math.sin(a) * R - wd / 2, scale: 1, rotation: 0, duration: 1, delay: 0.45 + i * 0.04, ease: 'elastic.out(1,.6)' }); });
+  gsap.fromTo(ring.querySelector('.hero'), { xPercent: -50, yPercent: -50, scale: 0 }, { scale: 1, duration: 0.9, delay: 0.35, ease: 'elastic.out(1.1,.5)' });
+  gsap.from(o.querySelectorAll('.worldText>*'), { scale: 0, duration: 0.6, delay: 0.8, stagger: 0.12, ease: 'back.out(1.8)', clearProps: 'transform' }); setTimeout(() => { if (!o.hidden) { Sound.say('wow', { must: true }); FX.confetti(90); } }, 1400);
+}
+$('unlockWear').onclick = () => { closeOverlay('unlocked'); equip(packId); };
+$('unlockStay').onclick = () => { Sound.click(); closeOverlay('unlocked'); };
+
+/* ---------- settings ---------- */
+const SLIDERS = [['volMusic', 'music'], ['volSfx', 'sfx'], ['volVoice', 'voice']];
+function syncSettings() { SLIDERS.forEach(([i, k]) => { $(i).value = save[k] * 100; $(i).style.setProperty('--v', save[k] * 100 + '%'); }); $('mute').checked = save.mute; $('talk').checked = save.talk; $('volVoice').disabled = !save.talk; $('vib').checked = save.vib; $('reset').textContent = 'Erase progress'; }
+SLIDERS.forEach(([i, k]) => { $(i).oninput = e => { save[k] = e.target.value / 100; e.target.style.setProperty('--v', e.target.value + '%'); applySound(); }; $(i).onchange = () => { store(); if (k === 'sfx') Sound.pop(2); if (k === 'voice') Sound.say('good', { delay: 0, must: true }); }; });
+$('talk').onchange = e => { save.talk = e.target.checked; $('volVoice').disabled = !save.talk; store(); applySound(); Sound.click(); if (save.talk) Sound.say('good', { must: true }); else Sound.hush(); };
+$('mute').onchange = e => { save.mute = e.target.checked; store(); applySound(); Sound.click(); };
+$('vib').onchange = e => { save.vib = e.target.checked; store(); Sound.click(); buzz(30); };
+$('reset').onclick = e => {
+  Sound.click(); if (e.target.textContent === 'Erase progress') { e.target.textContent = 'Tap again to erase levels and stars. Coins and collections stay.'; return; }
+  save.stars = {}; save.unlocked = 1; save.era = (save.era || 0) + 1; world = 0; store(); dropBoards(whose());   // the hint counter stays as it is
+  closeOverlay('settings'); if (screen === 'menu') return; if (screen === 'map') buildMap(); else show('map');
+};
+document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => {
+  const a = b.dataset.act; if (drag) return; Sound.click();
+  if (a === 'settings') { syncSettings(); openOverlay('settings'); } else if (a === 'close') closeOverlay('settings'); else if (a === 'closeWorlds') closeOverlay('worlds'); else if (a === 'shop') openShop(); else if (a === 'closeShop') closeShop(); else if (a === 'closePack') closeOverlay('pack'); else if (a === 'closePlayers') { if (face === 'code') $('codeDone').click(); else closeOverlay('players'); }
+  else { if (screen === 'game') { stopHand(); coach(''); } show(a); }
+}));
+['settings', 'worlds', 'players', 'pack'].forEach(o => $(o).addEventListener('click', e => { if (e.target === $(o) && !(o === 'players' && face === 'code')) closeOverlay(o); }));
+addEventListener('keydown', e => { if (e.key === 'Escape') if (!$('howto').hidden) explained(); else if (!$('shop').hidden && $('pack').hidden && $('unlocked').hidden) closeShop(); else ['settings', 'worlds', 'players', 'pack'].forEach(o => $(o).hidden || closeOverlay(o)); });
+
+/* ---------- players ---------- */
+const lastWorld = () => Math.min(worldOf(save.unlocked), WORLDS.filter(w => w.road).length - 1);
+const progress = s => { let t = 0; for (const l in s.stars) t += s.stars[l]; return `Level ${Math.min(s.unlocked, LEVELS.length)} · ${t} ${t === 1 ? 'star' : 'stars'}`; };
+function refreshAll() { save = Purse.join(save); reskin(); drawCoins(true); world = lastWorld(); applySound(); syncSettings(); setMood(world); showHints(); drawWho(); }
+function drawWho() {
+  const p = Players.cur(), b = $('who'); b.querySelector('img').src = art(p ? p.fruit % 10 : 0);
+  b.querySelector('b').textContent = p ? p.name : 'Log in'; b.querySelector('small').textContent = p ? progress(save) : 'or create a player';
+}
+function pickPlayer(p, stay) { save = Object.assign(fresh(), p.save); refreshAll(); if (!stay) closeOverlay('players'); hello(); }
+const hello = () => { Sound.sparkle(); gsap.fromTo('#who', { scale: 0.7 }, { scale: 1, duration: 0.7, ease: 'elastic.out(1.1,.5)', clearProps: 'transform' }); };
+/* One panel, four faces: signup, login, protect (a player from before passwords) and me (logged in). */
+let face = 'signup', sureDrop = false, checking = false;
+const MIN_PASS = Players.net ? 8 : 6;
+function drawPlayers() {
+  const me = Players.cur(), card = $('playerMe');
+  if (me) { card.querySelector('img').src = art(me.fruit % 10); card.querySelector('b').textContent = me.name; card.querySelector('span').textContent = progress(me.save); }
+  $('changeMail').textContent = Players.hasMail() ? 'Change e-mail' : 'Add an e-mail'; $('mailSkip').textContent = face === 'drop' ? 'Keep my player' : Players.hasMail() ? 'Remove my e-mail' : 'Not now';
+  $('dropMe').textContent = sureDrop ? 'Tap again to delete the player and all progress' : 'Delete this player';
+  $('keptWhere').textContent = ['login', 'recover', 'code', 'join'].includes(face) ? '' : Players.net ? face === 'mail' ? 'Only used to help you get back in if you forget your password. No ads, and other players never see it.' : face === 'drop' ? 'This deletes the player with all levels, stars, coins and collections. It cannot be undone.' : face === 'signup' ? 'Pick a nickname, not your full name. The e-mail is only for getting back in if you forget your password.' : Players.cloud() ? 'Saved to your account. Log in from any phone.' : 'No connection right now. Your progress is safe on this phone and will be sent later.' : (Players.cloud() ? 'Saved to your Claude account, so it follows you to other devices.' : 'Saved on this device.') + (face === 'me' ? '' : ' A lost password cannot be recovered yet.');
+}
+function playersView(f) {
+  face = f; sureDrop = false; const isNew = !['login', 'mail', 'drop'].includes(f); $('goPlayer').className = `btn wide ${f === 'drop' ? 'coral' : 'sage'}`;
+  $('playerMe').hidden = f !== 'me'; $('codeCard').hidden = f !== 'code'; $('joinCard').hidden = f !== 'join'; $('codeRow').hidden = f !== 'recover'; $('lostPass').hidden = !(Players.net && f === 'login'); $('passLabel').textContent = f === 'recover' ? 'New password' : 'Password'; $('playerForm').hidden = f === 'me' || f === 'code' || f === 'join'; $('nameRow').hidden = f === 'protect' || f === 'mail' || f === 'drop'; $('mailRow').hidden = !(Players.net && (f === 'signup' || f === 'mail')); $('passRow').hidden = $('passLabel').hidden = f === 'mail' && !Players.hasMail(); $('changeMail').hidden = !Players.net; $('fruitRow').hidden = $('ageRow').hidden = f !== 'signup'; $('mailSkip').hidden = f !== 'mail' && f !== 'drop'; $('otherWay').hidden = f === 'protect' || f === 'mail' || f === 'drop';
+  $('playersTitle').textContent = { signup: 'New player', login: 'Welcome back!', protect: 'Set a password', me: 'Your player', recover: 'New password', code: 'Recovery code', join: 'Keep these levels?', mail: 'Your e-mail', drop: 'Delete player?' }[f];
+  $('goPlayer').textContent = { signup: 'Create player', login: 'Log in', protect: 'Save password', recover: 'Save and log in', mail: 'Save e-mail', drop: 'Delete forever' }[f] || ''; $('otherWay').textContent = f === 'login' ? 'Create a new player' : f === 'recover' ? 'Back to log in' : 'I already have a player';
+  $('playerPass').value = ''; $('playerPass').placeholder = isNew ? `At least ${MIN_PASS} characters` : ''; $('playerPass').autocomplete = isNew ? 'new-password' : 'current-password'; peek(false);
+  $('nameNote').textContent = ''; drawPlayers();
+}
+const peek = on => { $('playerPass').type = on ? 'text' : 'password'; $('showPass').textContent = on ? 'Hide' : 'Show'; $('showPass').setAttribute('aria-pressed', on); };
+function openPlayers() { const me = Players.cur(); playersView(me ? me.lock || Players.net ? 'me' : 'protect' : Players.live().length ? 'login' : 'signup'); openOverlay('players'); }
+function guest() { save = Object.assign(fresh(), guestSave(), { music: save.music, sfx: save.sfx, voice: save.voice, talk: save.talk, mute: save.mute, vib: save.vib }); store(); refreshAll(); }
+/* After a login: levels played on this phone without a player can be added to the player, so that they are never lost. */
+function welcome(p) {
+  const g = guestSave(), more = g && (g.unlocked > p.save.unlocked || Object.keys(g.stars).some(l => g.stars[l] > (p.save.stars[l] || 0)));
+  pickPlayer(p, more); if (!more) return askMail(true);
+  $('joinText').textContent = `${progress(g)} were played on this phone without a player. Add them to ${p.name}?`; $('joinYes').textContent = `Add to ${p.name}`; playersView('join');
+}
+/* A player without an e-mail is offered to add one, a single time on each device. After that it is up to them, in their player panel. */
+const ASKED = 'fruitpath.mailasked', askedOf = () => { try { return JSON.parse(localStorage.getItem(ASKED)) || []; } catch (e) { return []; } };
+const noMoreAsking = () => { const p = Players.cur(), a = askedOf(); if (p && !a.includes(p.id)) try { localStorage.setItem(ASKED, JSON.stringify([...a, p.id].slice(-30))); } catch (e) { /* storage blocked */ } };
+let mailAsked = false, mailTimer;
+function askMail(again) {
+  if (again) mailAsked = false; clearTimeout(mailTimer); mailTimer = setTimeout(() => {
+    if (mailAsked || !Players.needsMail() || askedOf().includes(Players.cur().id) || checking || screen === 'game' || [...document.querySelectorAll('[role=dialog]')].some(d => !d.hidden)) return;
+    mailAsked = true; noMoreAsking(); $('playerMail').value = ''; playersView('mail'); openOverlay('players'); }, 900);
+}
+$('mailSkip').onclick = async () => {
+  Sound.click(); if (face === 'drop') return playersView('me'); if (!Players.hasMail()) return closeOverlay('players'); if (checking) return; if (!$('playerPass').value) { $('nameNote').textContent = 'Type your password first.'; return $('playerPass').focus(); } checking = true;
+  try { await Players.email('', $('playerPass').value); noMoreAsking(); playersView('me'); } catch (x) { $('nameNote').textContent = x.code === 'wrong_password' ? 'Wrong password.' : x.status === 429 ? 'Too many tries. Wait a while and try again.' : x.code === 'offline' ? 'No connection. Check your internet and try again.' : 'Something went wrong. Try again in a minute.'; } finally { checking = false; }
+};
+$('changeMail').onclick = () => { Sound.click(); $('playerMail').value = ''; playersView('mail'); };
+$('joinYes').onclick = () => {
+  const g = guestSave(), all = { ...save.stars }; if (g) { for (const l in g.stars) all[l] = Math.max(all[l] || 0, g.stars[l]); save = Purse.join({ ...save, stars: all, unlocked: Math.max(save.unlocked, g.unlocked) }, save, g); store(); guestTaken(); }
+  refreshAll(); closeOverlay('players'); hello(); askMail(true);
+};
+$('joinNo').onclick = () => { Sound.click(); closeOverlay('players'); askMail(true); };
+let picked = 0;
+FRUITS.slice(0, 10).forEach((F, f) => { const l = document.createElement('label'); l.innerHTML = `<input type="radio" name="fruit" value="${f}" aria-label="${F.name}"${f ? '' : ' checked'}><img src="${art(f)}" alt="">`; l.firstChild.onchange = () => { picked = f; Sound.pop(f % 5); }; $('fruitPick').append(l); });
+$('who').onclick = () => { Sound.click(); openPlayers(); };
+$('otherWay').onclick = () => { Sound.click(); playersView(face === 'login' ? 'signup' : 'login'); };
+$('showPass').onclick = () => { peek($('playerPass').type === 'password'); $('playerPass').focus(); };
+$('logOut').onclick = async () => {
+  if (checking) return; checking = true; Sound.click(); store(); const ok = await Players.logout(); checking = false;
+  if (ok) { guest(); playersView('login'); } else $('keptWhere').textContent = 'No connection, so your latest progress is not saved yet. Log out when you are back online.';
+};
+$('lostPass').onclick = () => { Sound.click(); $('playerCode').value = ''; playersView('recover'); };
+let afterCode = null;
+function showCode(code, then) { afterCode = then; $('codeText').textContent = code; $('copyCode').textContent = 'Copy code'; playersView('code'); }
+$('copyCode').onclick = () => { Sound.click(); Promise.resolve().then(() => navigator.clipboard.writeText($('codeText').textContent)).then(() => { $('copyCode').textContent = 'Copied'; }, () => { $('copyCode').textContent = 'Press and hold the code to copy'; }); };
+$('codeDone').onclick = () => { Sound.click(); $('codeText').textContent = ''; const f = afterCode; afterCode = null; if (f) f(); };
+$('dropMe').onclick = async () => {
+  if (checking) return; Sound.click(); if (Players.net) return playersView('drop'); if (!sureDrop) { sureDrop = true; return drawPlayers(); }
+  checking = true; const id = whose(); try { await Players.remove(id); dropBoards(id); } catch (x) { checking = false; $('keptWhere').textContent = 'Could not delete the player. Check your connection and try again.'; return; } checking = false; guest(); playersView(Players.live().length ? 'login' : 'signup'); };
+$('playerForm').onsubmit = async e => {
+  e.preventDefault(); if (checking) return;
+  const name = $('playerName').value.trim().replace(/\s+/g, ' '), pass = $('playerPass').value, f = face;
+  const mail = $('playerMail').value.trim(), badMail = () => !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail);
+  const no = (msg, el) => { $('nameNote').textContent = msg; el.focus(); nudge(el); };
+  if (f === 'drop') {
+    if (!pass) return no('Type your password first.', $('playerPass'));
+    checking = true; $('goPlayer').disabled = true; $('nameNote').textContent = ''; let gone = false;
+    const id = whose(); try { await Players.remove(id, pass); dropBoards(id); gone = true; }
+    catch (x) { no(x.code === 'wrong_password' ? 'Wrong password. Forgot it? Log out and use your recovery code.' : x.status === 429 ? 'Too many tries. Wait a while and try again.' : x.code === 'offline' ? 'No connection. Check your internet and try again.' : 'Something went wrong. Try again in a minute.', $('playerPass')); }
+    finally { checking = false; $('goPlayer').disabled = false; }
+    if (gone) { document.activeElement.blur(); guest(); playersView(Players.live().length ? 'login' : 'signup'); } return;
+  }
+  if (f === 'mail') {
+    if (badMail()) return no('Type a full e-mail address, like name@example.com.', $('playerMail'));
+    if (Players.hasMail() && !pass) return no('Type your password first.', $('playerPass'));
+    checking = true; $('goPlayer').disabled = true; $('nameNote').textContent = '';
+    try { await Players.email(mail, pass); $('playerMail').blur(); $('playerMail').value = ''; closeOverlay('players'); hello(); }
+    catch (x) { if (x.code === 'wrong_password') no('Wrong password.', $('playerPass')); else no(x.code === 'bad_email' ? 'That address does not look right. Check it.' : x.code === 'offline' ? 'No connection. Check your internet and try again.' : x.status === 429 ? 'Too many tries. Wait a while and try again.' : 'Something went wrong. Try again in a minute.', $('playerMail')); }
+    finally { checking = false; $('goPlayer').disabled = false; } return;
+  }
+  if (f !== 'protect' && !name) return no('Type a name first.', $('playerName'));
+  if (f === 'signup' && Players.taken(name)) return no('That name is taken. Try another.', $('playerName'));
+  if (f === 'signup' && Players.net && mail && badMail()) return no('Type a full e-mail address, like name@example.com.', $('playerMail'));
+  if (f === 'recover' && $('playerCode').value.replace(/[^a-z0-9]/gi, '').length !== 16) return no('Type the 16 letters and numbers of your code.', $('playerCode'));
+  if (!pass) return no('Type a password.', $('playerPass'));
+  if (f !== 'login' && pass.length < MIN_PASS) return no(`Use at least ${MIN_PASS} characters.`, $('playerPass'));
+  if (f === 'signup' && pass.toLowerCase() === name.toLowerCase()) return no('The password must differ from the name.', $('playerPass'));
+  if (f === 'signup' && !$('ageOk').checked) return no('Players are for ages 13 and up. Please tick the box. You can also play without a player.', $('ageOk'));
+  checking = true; $('goPlayer').disabled = true; $('nameNote').textContent = '';
+  try {
+    let p;
+    if (f === 'login') { p = await Players.login(name, pass); if (!p) return no('Wrong name or password.', $('playerPass')); if (typeof p === 'number') return no(`Too many tries. Wait ${p} seconds.`, $('playerPass')); }
+    else if (f === 'recover') { const code = await Players.recover(name, $('playerCode').value, pass); try { await Players.login(name, pass); } catch (x) { /* the new code must still be shown */ } p = { code }; }
+    else if (f === 'protect') { await Players.protect(pass); p = Players.cur(); }
+    else { store(); p = await Players.create(name, picked, save, pass, mail); guestTaken(); $('ageOk').checked = false; if (!mail) noMoreAsking(); }   // a new player takes over what was played without one
+    document.activeElement.blur(); $('playerName').value = $('playerPass').value = $('playerCode').value = $('playerMail').value = ''; if (p.code) showCode(p.code, () => Players.cur() ? welcome(Players.cur()) : playersView('login')); else welcome(p);
+  } catch (x) {
+    const say = { offline: 'No connection. Check your internet and try again.', name_taken: 'That name is taken. Try another.', bad_name: 'Pick a shorter, simpler name.', weak_password: 'Pick a stronger password.', leaked_password: 'That password has leaked on other sites. Pick a different one.', bad_email: 'That address does not look right. Check it.', wrong_code: 'Wrong name or code.', slow_down: 'Too many tries. Wait a while and try again.' };
+    no(say[x.code] || (x.status === 429 ? say.slow_down : Players.net ? 'Something went wrong. Try again in a minute.' : 'This browser could not secure the password. Try another browser.'), $(/name/.test(x.code) ? 'playerName' : x.code === 'bad_email' ? 'playerMail' : x.code === 'wrong_code' ? 'playerCode' : 'playerPass'));
+  }
+  finally { checking = false; $('goPlayer').disabled = false; }
+};
+Players.on(m => {                                                              // news from another device
+  if (!m) {                                                                    // the login ran out: nothing is erased, the player only has to log in again
+    guest(); if (screen !== 'menu') show('menu'); $('shop').hidden = true; playersView('login'); $('playerName').value = Players.lapsed(); $('nameNote').textContent = 'Please log in again. Your levels are safe.'; if ($('players').hidden) openOverlay('players'); return;
+  }
+  save = Purse.join(Object.assign(fresh(), m)); reskin(); drawCoins(); if (!$('shop').hidden) drawShop();
+  applySound(); showHints(); if (screen === 'map') buildMap(); else if (screen === 'menu') { world = lastWorld(); setMood(world); }
+}, () => { drawWho(); askMail(); if ($('players').hidden || checking || face === 'code') return; if (face === 'signup' && !$('playerName').value && !$('playerPass').value && !$('playerForm').contains(document.activeElement) && Players.live().length) playersView('login'); else drawPlayers(); });
+drawWho(); Players.connect(); const needs = () => !Players.cur() || !(Players.cur().lock || Players.net); if (needs()) setTimeout(() => { if (needs() && screen === 'menu' && $('players').hidden && $('settings').hidden) openPlayers(); }, 1100);
+
+/* ---------- start ---------- */
+applySound(); syncSettings(); setMood(world); showHints(); store(); setTimeout(warmUp, 1500);
+['pointerup', 'touchend', 'keydown'].forEach(ev => addEventListener(ev, () => Sound.start(), { passive: true }));
+document.addEventListener('visibilitychange', () => document.hidden ? Sound.suspend() : Sound.resume());
+/* iPhone browsers fire resize while scrolling, when their bars slide away. The map is drawn in percentages, so it only needs a rebuild when the width changes. */
+addEventListener('focusout', () => setTimeout(() => { if (scrollY && !/INPUT/.test((document.activeElement || {}).tagName)) scrollTo(0, 0); }, 60));      // the keyboard may push the page up; put it back
+let rz, lastW = innerWidth; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { layout(); if (innerWidth !== lastW) { lastW = innerWidth; if (screen === 'map') buildMap(); } }, 120); });
+(document.fonts && document.fonts.load ? document.fonts.load('120px Titan').catch(() => {}) : Promise.resolve()).then(drawLogo);
+/* A new version is fetched in the background. It takes over by itself on the start screen, or on coming back to the app, but never in the middle of a level or a form. */
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && self === top) {
+  const sw = navigator.serviceWorker; let had = !!sw.controller, fresh = false;
+  const seen = e => !!e && !e.hidden && e.getClientRects().length > 0;
+  const swap = back => { if (fresh && !document.hidden && !seen($('game')) && !seen($('done')) && ![...document.querySelectorAll('[role=dialog]')].some(seen) && (back || seen($('play')))) { fresh = false; location.reload(); } };
+  sw.addEventListener('controllerchange', () => { if (had) fresh = true; had = true; swap(); });
+  sw.register('sw.js', { updateViaCache: 'none' }).then(r => r && document.addEventListener('visibilitychange', () => { if (document.hidden) return; r.update().catch(() => {}); swap(true); })).catch(() => {});
+  setInterval(swap, 1500, false);
+}
+self.T = s => eval(s);
+self.FruitPath = { hints: () => save.hints, world: () => world, spots: w => roadOf(w).spots, state: () => ({ L, pos: pos && pos.slice(), count, seconds, screen, busy, earned }), tiles: () => tiles, slots: () => slots };
+}
