@@ -24,6 +24,7 @@ jobs:
           plutil -p "$A/Info.plist" | grep -E 'Version|Orientation|Device|Encryption|SDK|Minimum|Family' ; ls "$A/public" "$A/public/js"
       - name: Open it in simulators
         run: |
+          cp tools/probe.js ios/App/App/public/js/ && sed -i '' 's#</body>#<script src="js/probe.js"></script></body>#' ios/App/App/public/index.html
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build/sim CODE_SIGN_IDENTITY=- -quiet build
           mkdir -p shots
           for want in 'iPhone 17 Pro Max' 'iPhone 17e|iPhone 16e|iPhone SE'; do
@@ -37,7 +38,8 @@ jobs:
             done
             xcrun simctl shutdown "$id"
           done
-          tail -n 40 shots/*.log
+          grep -h -E '==>|PROBE|error' shots/*.log | cut -c1-300
+          for f in shots/*-2.png; do sips -Z 700 -s format jpeg -s formatOptions 55 "$f" --out /tmp/s.jpg > /dev/null; echo "PIC $f"; base64 -i /tmp/s.jpg | fold -w 900 | sed 's/^/B64 /'; done
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots, path: ios-app/shots }
