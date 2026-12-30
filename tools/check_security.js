@@ -28,6 +28,10 @@ test('the page may run its own files only and talk to its own server only', () =
   const m = read('index.html').match(/http-equiv="Content-Security-Policy" content="([^"]+)"/); assert.ok(m, 'no content policy'); const p = Object.fromEntries(m[1].split(';').map(x => x.trim().split(/ (.*)/)));
   assert.equal(p['default-src'], "'none'"); assert.equal(p['script-src'], "'self'"); assert.equal(p['connect-src'], `'self' ${HOST}`); assert.equal(p['object-src'], "'none'"); assert.equal(p['base-uri'], "'none'");
 });
+test('what is published holds the game only: no source maps, no server code, no settings files', () => {
+  const walk = d => fs.readdirSync(path.join(root, d), { withFileTypes: true }).flatMap(e => ['.git', 'node_modules', 'ios-app'].includes(e.name) ? [] : e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]), files = walk('');
+  assert.deepEqual(files.filter(f => /\.(map|sql|env|pem|p8|p12|key|log|bak|zip|ts)$|(^|\/)\.env/.test(f)), []); assert.deepEqual(files.filter(f => /\.(js|css)$/.test(f) && f !== 'tools/check_security.js' && /sourceMappingURL|auth\.admin\.|create policy|security definer/i.test(read(f))), []);
+});
 test('passwords and logins go to the game\'s server only, never in an address, and the password stays nowhere', async () => {
   const g = phone({ reply: good() }); await g.Players.create('Zohar', 1, { stars: {}, unlocked: 1, hints: 3 }, PASS, 'me@example.org'); assert.equal(g.Players.cur().name, 'Zohar'); g.Players.keep({ stars: { 1: 3 }, unlocked: 2, hints: 2 }); await new Promise(r => setTimeout(r, 60));
   await g.Players.login('Zohar', PASS); await g.Players.email('new@example.org', PASS); assert.ok(g.sent.length >= 6); for (const s of g.sent) { assert.ok(s.url.startsWith(HOST + '/'), s.url); assert.doesNotMatch(s.url, /TOKEN|orange|example\.org/); assert.match(s.headers.apikey, /^sb_publishable_/); }
@@ -40,6 +44,11 @@ test('stored paid things without the coins disappear', () => {
 test('what the server says wins over what a changed phone says', async () => {
   const mine = { stars: {}, unlocked: 1, hints: 99, skins: ['golden'], skin: 'golden', more: 0 }, store = { 'fruitpath.players': JSON.stringify({ list: [{ id: 'u1', name: 'Zohar', fruit: 1, save: mine, at: 9e15, dirty: false }], cur: 'u1' }), 'fruitpath.session': JSON.stringify({ token: 'TOKEN-A', refresh: 'TOKEN-R', until: 9e15, id: 'u1' }) };
   const g = phone({ store, reply: good({ stars: { 1: 3 }, unlocked: 2, hints: 0, skins: [], skin: '', more: 0 }) }); await g.Players.connect(); const s = g.Players.cur().save; assert.equal(s.hints, 0); assert.deepEqual(plain(s.skins), []); assert.equal(s.unlocked, 2);
+});
+test('a login that was ended elsewhere closes here too, and loses no progress made on this phone', async () => {
+  let ended = false; const ok = good(), g = phone({ reply: (u, o) => !ended ? ok(u, o) : u.includes('/token?') ? [400, { error_code: 'refresh_token_not_found' }] : [401, { code: 'PT401', message: 'session_ended' }] }); await g.Players.login('Zohar', PASS); let told = 'nothing'; g.Players.on(s => { told = s; }, () => {});
+  ended = true; g.Players.keep({ stars: { 1: 3, 2: 3 }, unlocked: 3, hints: 2 }); await new Promise(r => setTimeout(r, 120)); assert.equal(g.Players.cur() || null, null, 'still logged in'); assert.equal(told, null); assert.equal(g.box.has('fruitpath.session'), false);
+  const kept = JSON.parse(g.box.get('fruitpath.players')).list[0]; assert.equal(kept.save.unlocked, 3); assert.equal(kept.dirty, true, 'the phone thinks that the server has it'); ended = false; await g.Players.login('Zohar', PASS); assert.equal(g.Players.cur().save.unlocked, 3); assert.equal(g.Players.cur().save.stars[2], 3);
 });
 test('moving the phone\'s clock gives nothing: no level, star, coin or hint', async () => {
   const see = async clock => { const g = phone({ clock, reply: good() }); await g.Players.login('Zohar', PASS); await g.Players.connect(); const s = g.Players.cur().save; return plain({ s, coins: g.Purse.coins(s), hint: g.Purse.buyHint(s) }); }, now = await see(0), day = 864e5;
