@@ -669,7 +669,7 @@ function illegal(f, c, base) {
   const near = [f - 1, f + 1].filter(g => g >= 0 && g < n), on = near.filter(g => base[g] >= 0);
   const m = mate[f], apart = m >= 0 && base[m] >= 0 && E.canPlace(adj, base, f, c);          // fine for the alphabet, but not for the chain
   const walled = lv.portals.length && on.some(g => !adj[c].includes(base[g]) && E.neighbours(lv.cells)[c].includes(base[g]));
-  coach(base.includes(c) ? 'That tile is taken.' : apart ? `${nameOf(f)} is linked to ${nameOf(m)}. They have to touch${adj[c].includes(base[m]) ? ', and a portal is not enough' : ''}.` : walled ? 'The path cannot cross where a portal stands. It has to go through.' : on.length ? `${nameOf(f)} has to touch ${on.map(nameOf).join(' and ')}${lv.portals.length ? ', or reach it through a portal' : ''}.` : `${nameOf(f)} has to wait for ${near.map(nameOf).join(' or ')}.${base[0] < 0 ? ' Only Apple can start anywhere.' : ''}`, 3.5);
+  coach(base.includes(c) ? 'That tile is taken.' : apart ? `${nameOf(f)} is linked to ${nameOf(m)}. They have to touch${adj[c].includes(base[m]) ? ', and a portal is not enough' : ''}.` : walled ? 'The path cannot cross where a portal stands. It has to go through.' : on.length ? `${nameOf(f)} has to touch ${on.map(nameOf).join(' and ')}${lv.portals.length ? ', or reach it through a portal' : ''}.` : `${nameOf(f)} has to wait for ${near.map(nameOf).join(' or ')}.`, 3.5);
 }
 /* a placed fruit flies back to its tray place */
 function sendHome(f, from) {
