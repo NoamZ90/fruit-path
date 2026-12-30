@@ -214,19 +214,18 @@ function buildMap(waiting) {
   const m = $('marker'), lift = W.node * 9.6 * 0.38, put = p => { m.style.left = p.x / 9.6 + '%'; m.style.top = (p.y - lift) / W.h * 100 + '%'; }, look = (y, at = 0.55) => { sc.scrollTop = Math.max(0, sky + y * k - sc.clientHeight * at); }, on = W.on;
   put(on(W.at[ci])); const last = cameFrom && worldOf(cameFrom) === w ? cameFrom - firstOf(w) : -1;
   if (last >= 0) look(W.spots[last][1], 0.5); else look(done && ready ? W.exit[1] + 200 : on(W.at[ci]).y);
-  /* From the finished level to the next one: the marker walks over, and then the next level opens by itself (goOn). It starts when the map has faded in. */
+  /* From the finished level to the next one: the marker walks over. It starts when the map has faded in. */
   hop = null; const from = pendingHop - firstOf(w), dest = from + 1;
   if (pendingHop && from >= 0 && dest < PER_WORLD && pendingHop < save.unlocked) {
     const o = { l: W.at[from] }; hopFollow = true; put(on(o.l)); look(on(o.l).y, 0.5);
     hop = () => gsap.to(o, { l: W.at[dest], duration: 0.6, ease: 'power1.inOut', onUpdate() { if (!m.isConnected) return; const q = on(o.l); put(q); if (hopFollow) look(q.y, 0.5); }, onComplete() {
       const nn = el.querySelector(`[data-level="${firstOf(w) + dest}"]`); if (!m.isConnected || !nn || screen !== 'map') return;
       Sound.pop(3); gsap.fromTo(nn, { scale: 0.7 }, { scale: 1, duration: 0.7, ease: 'elastic.out(1.2,.4)', clearProps: 'scale' }); const r = local(nn); FX.sparkle(r.x, r.y, 16);
-      later(() => { if (goOn && screen === 'map' && !trip && m.isConnected) { goOn = false; startLevel(firstOf(w) + dest); } else if (m.isConnected) put(on(W.at[ci])); }, 0.3); } });
+      later(() => { if (m.isConnected) put(on(W.at[ci])); }, 0.3); } });
   }
   pendingHop = 0; watchMoving(); if (!waiting) fetchAhead();
 }
-let hop = null, goOn = false;                                            // goOn: "Continue" was tapped, so the next level opens by itself; any touch on the map calls that off
-['pointerdown', 'wheel', 'keydown'].forEach(e => $('map').addEventListener(e, () => { goOn = false; }, { capture: true, passive: true }));
+let hop = null;
 let hopFollow = true;                                                    // the map follows the marker until the player touches it
 ['touchstart', 'wheel', 'pointerdown'].forEach(e => $('mapScroll').addEventListener(e, () => { hopFollow = false; }, { passive: true }));
 const nudge = el => { Sound.error(); gsap.fromTo(el, { x: -6 }, { x: 0, duration: 0.5, ease: 'elastic.out(2,.25)', clearProps: 'transform' }); };
@@ -339,7 +338,7 @@ function startLevel(l) {
   if (!check.ok) { console.error('Level ' + l, check.errors); return; }     // a broken board is never shown
   L = l; lv = def; n = def.cells.length; world = worldOf(l); setMood(world); ({ way: adj, touch } = E.maps(def)); mate = E.partners(n, def.links); $('levelName').textContent = 'Level ' + l; $('game').classList.toggle('hard', SUPER_HARD.includes(l)); $('blaze').hidden = true;
   Sound.hush(); unshout(); const kept = keptBoard(l, def); back = !!kept; count = { hints: kept ? kept.hints || 0 : 0, wrong: kept ? kept.wrong || 0 : 0 }; backing = !!(kept && kept.backing); seconds = kept ? kept.seconds || 0 : 0; $('game').hidden = false;
-  showLock(); showBadges(); resetBoard(kept); show('game', () => { fit(); enter(); });
+  showLock(); showBadges(); resetBoard(kept); toDeal = !kept && DEALT.includes(l); if (toDeal) hideClues(); show('game', () => { fit(); enter(); });
   fit(); comeIn();
 }
 /* a level comes in as one: tiles, gates, fruits and the tray together, while the screen fades in */
@@ -420,8 +419,24 @@ async function unlockFruits(l) {
   }
   o.hidden = true; o.onpointerdown = null; if (L === l && screen === 'game') { busy = false; return true; } return false;
 }
+/* The board starts empty, and the clues fly in from the tray, one after the other. On trial in one level. */
+const DEALT = [23]; let toDeal = false;
+function hideClues() { lv.fixed.forEach(f => { pieces[f].style.visibility = 'hidden'; tiles[pos[f]].classList.remove('full', 'fixed'); slots[f].classList.remove('used'); }); }
+async function dealClues(l) {
+  toDeal = false; busy = true; const here = () => L === l && screen === 'game', all = [...lv.fixed].sort((a, b) => a - b), board = pieces; coach(''); await wait(0.25);
+  const flights = all.map(async (f, i) => {
+    await wait(i * 0.17); if (!here() || pieces !== board) return; const p = pieces[f], t = tiles[pos[f]], a = local(slots[f].querySelector('.pic')), b = local(p);
+    const m = new Image(); m.src = src(f); m.alt = ''; m.style.width = b.w + 'px'; $('fxFruit').append(m); slots[f].classList.add('used'); Sound.swish(i);
+    const o = { t: 0 }, lean = b.x > a.x ? 1 : -1, put = () => { const k = o.t, x = a.x + (b.x - a.x) * k + lean * 46 * Math.sin(Math.PI * k), y = a.y + (b.y - a.y) * k, s = a.w / b.w + (1 - a.w / b.w) * k + 0.35 * Math.sin(Math.PI * k); m.style.transform = `translate(${x - b.w / 2}px,${y - b.w / 2}px) rotate(${lean * 24 * Math.sin(Math.PI * k)}deg) scale(${s})`; }; put();
+    await gsap.to(o, { t: 1, duration: calm ? 0.01 : 0.4, ease: 'power2.inOut', onUpdate: put }); m.remove(); if (!here() || pieces !== board) return;
+    p.style.visibility = ''; t.classList.add('full', 'fixed'); Sound.pop(i); buzz(10); FX.sparkle(b.x, b.y, 9, '#ffe99a', 60);
+    if (!calm) { gsap.fromTo(t, { y: 7 }, { y: 0, duration: 0.6, ease: 'elastic.out(1.4,.35)', clearProps: 'transform' }); gsap.fromTo(p.firstChild, { scaleX: 1.28, scaleY: 0.7, transformOrigin: '50% 90%' }, { scaleX: 1, scaleY: 1, duration: 0.65, ease: 'elastic.out(1.2,.35)', clearProps: 'transform' }); }
+  });
+  await Promise.all(flights); if (!here() || pieces !== board) return false; busy = false; refresh(); return true;
+}
 async function enter() {
   if (L > 1 && !back && !drag && save.unlocked === L && !save.stars[L] && newFruits(L).length && !await unlockFruits(L)) return;
+  if (toDeal && !await dealClues(L)) return;
   if (!back && SUPER_HARD.includes(L)) blaze();
   if (back) { coach('Your fruits are where you left them.', 4); learn(1200); }
   else if (HOW[L]) { coach(''); setTimeout(() => { if (screen === 'game' && HOW[L] && $('howto').hidden) explain(); }, 700); } else { coach(tip(L), 9); if (lv.links.length) setTimeout(showPairs, 1500); }
@@ -440,9 +455,7 @@ function tip(l) {                                                         // the
 /* Levels 1 and 2 teach the game. A card explains the goal, every fruit wears its first letter, and the next fruit, the fruits it has to touch
    and the tiles it may stand on light up. Level 1 shows each move with a hand; level 2 leaves the choice to the player. */
 const teaching = () => L < 3, letter = f => numbersOn() ? f + 1 : nameOf(f)[0];           // what the lessons call a fruit: by its letter, or by its number where numbers are shown
-/* dark figures on a light peel, white ones on a dark peel */
-const inkOn = c => { const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); return r * 0.3 + g * 0.59 + b * 0.11 > 150 ? '#3b2358' : '#fff'; };
-const badge = f => `<b class="abc" aria-hidden="true">${nameOf(f)[0]}</b><b class="abc no" style="background:${FRUITS[f].peel};color:${inkOn(FRUITS[f].peel)}" aria-hidden="true">${f + 1}</b>`;
+const badge = f => `<b class="abc" aria-hidden="true">${nameOf(f)[0]}</b><b class="abc no" style="background:${FRUITS[f].peel}" aria-hidden="true">${f + 1}</b>`;
 const HOW = [null,
   () => ({ title: 'How to play', go: 'Show me', steps: ['<b>The goal:</b> fill every tile, and make one path of fruits.', numbersOn() ? '<b>The order:</b> the path follows the numbers. Apple is <i>1</i>, Banana is <i>2</i>, Cherry is <i>3</i>…' : '<b>The order:</b> the path follows the ABC. <i>A</i>pple, <i>B</i>anana, <i>C</i>herry…', `<b>The rule:</b> each fruit must touch the ${numbersOn() ? 'number' : 'letter'} before it and the ${numbersOn() ? 'number' : 'letter'} after it.`],
     demo: [[0, 0, 0], [1, 0, 1], [2, 0, 2], [3, 0, 3], [4, 0, 4]] }),
@@ -679,8 +692,9 @@ function takeBack(f, from) {
 $('undo').onclick = () => {
   if (busy || drag || !history.length) return; let to = keepLocked(history.pop()); while (String(to) === String(pos) && history.length) to = keepLocked(history.pop()); wrongTurn(pos.map((c, f) => c >= 0 && to[f] !== c ? f : -1).filter(f => f >= 0)); combo = streak = 0; owed = null; selected = -1; hinted = null;
   for (let f = 0; f < n; f++) if (pos[f] !== to[f] && pos[f] >= 0) sendHome(f);
-  const back = []; for (let f = 0; f < n; f++) if (pos[f] !== to[f] && to[f] >= 0) back.push(f);
-  pos = to; back.forEach(f => { const p = addPiece(f); gsap.from(p, { scale: 0, duration: 0.4, ease: 'back.out(2)', clearProps: 'transform' }); });
+  const again = []; for (let f = 0; f < n; f++) if (pos[f] !== to[f] && to[f] >= 0) again.push(f);
+  pos = to; again.forEach(f => { const p = addPiece(f); gsap.from(p, { scale: 0, duration: 0.4, ease: 'back.out(2)', clearProps: 'transform' }); });
+  if (!pos.some((c, f) => c >= 0 && !lv.fixed.includes(f))) { count = { hints: 0, wrong: 0 }; backing = back = false; seconds = 0; }      // undone down to the clues: a clean start, exactly like Restart
   refresh(); Sound.undo(); coach(''); learn(600);
 };
 $('restart').onclick = () => {
@@ -829,7 +843,7 @@ document.addEventListener('touchmove', e => { if (!e.target.closest('#mapScroll,
   document.addEventListener('touchstart', e => { x = e.touches[0].clientX; y = e.touches[0].clientY; if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false, capture: true });
   document.addEventListener('touchend', e => {
     const t = e.changedTouches[0], quick = e.timeStamp - last < 450, still = Math.hypot(t.clientX - x, t.clientY - y) < 12; last = still ? e.timeStamp : 0;
-    if (!quick || !still || !e.cancelable || e.target.closest('input,textarea,claude-share')) return;
+    if (!quick || !still || !e.cancelable || e.target.closest('input,textarea,.shareRow')) return;
     e.preventDefault(); const b = e.target.closest('button,a,label,[role=button]'); if (b) b.click();
   }, { passive: false, capture: true });
   ['gesturestart', 'gesturechange', 'dblclick'].forEach(k => document.addEventListener(k, e => e.preventDefault(), { passive: false }));
@@ -842,13 +856,16 @@ async function win() {
   busy = true; coach(''); $('pads').innerHTML = ''; setCheer(Math.max(0, cheerIn() - 1)); const level = L; earned = E.stars({ ...count, seconds, tiles: n });
   const best = Purse.best(save, level), before = Purse.coins(save); save.stars[level] = Math.max(save.stars[level] || 0, earned); save.paid[level] = Math.max(best, earned);   // only stars above the best ever pay
   const gain = Purse.coins(save) - before, first = save.unlocked === level; if (first) save.unlocked = level + 1; store(); pendingHop = level;
-  await wait(0.25); const step = Math.min(0.104, 1.03 / n);                         // the fruits light up along the path in a second at most, however long it is
+  /* the very first level takes its time: letter after letter grows with its fruit, so that the player sees what the order was */
+  const slow = level === 1, pace = slow ? 1.9 : 1; await wait(slow ? 0.6 : 0.25); const step = slow ? 0.62 : Math.min(0.104, 1.03 / n);                         // the fruits light up along the path in a second at most, however long it is
   for (let f = 0; f < n; f++) {
     if (!busy || L !== level || screen !== 'game') return;
     const p = local(pieces[f]); Sound.glow(f); FX.sparkle(p.x, p.y, 8, '#fff7b0', 50);
-    gsap.timeline().to(pieces[f], { y: -W1 * 0.24, scale: 1.24, duration: 0.15, ease: 'power2.out' }).to(pieces[f], { y: 0, scale: 1, duration: 0.5, ease: 'bounce.out' }); await wait(step);
+    gsap.timeline().to(pieces[f], { y: -W1 * 0.24, scale: 1.24, duration: slow ? 0.24 : 0.15, ease: 'power2.out' }).to(pieces[f], { y: 0, scale: 1, duration: slow ? 0.6 : 0.5, ease: 'bounce.out' });
+    if (slow) { coach(pos.slice(0, f + 1).map((_, i) => letter(i)).join(' → ')); pieces[f].style.zIndex = 5; gsap.timeline().to(pieces[f].querySelectorAll('.abc'), { scale: 2, duration: 0.24, ease: 'back.out(2.5)' }).to(pieces[f].querySelectorAll('.abc'), { scale: 1.35, duration: 0.45, ease: 'power2.inOut' }, '+=0.2'); }
+    await wait(step);
   }
-  await wait(0.2); if (!busy || L !== level || screen !== 'game') return;
+  await wait(slow ? 1.1 : 0.2); if (!busy || L !== level || screen !== 'game') return;
   Sound.win(); FX.confetti(level % PER_WORLD ? 80 : 140); buzz([20, 50, 20, 50, 40]);
   $('winTitle').textContent = SUPER_HARD.includes(level) ? 'Super hard? Done!' : ['', 'Path complete!', 'Lovely path!', 'Perfect path!'][earned];
   $('winText').textContent = earned === 3 ? `Level ${level} finished with all three stars.` : earned === 2 ? 'Fewer wrong turns will earn the third star.' : 'You made it through. Replay any time for more stars.';
@@ -858,10 +875,10 @@ async function win() {
   const more = level % PER_WORLD !== 0; $('continue').textContent = more ? `Next level ${level + 1}` : 'Continue'; $('toWorld').hidden = !more;      // the end of a world is celebrated first
   openOverlay('done'); $('continue').focus({ preventScroll: true });
   if (!calm) gsap.fromTo('#winRow img', { y: 0 }, { y: -10, duration: 0.3, stagger: { each: 0.09, repeat: -1, repeatDelay: 1.4, yoyo: false }, ease: 'sine.inOut', yoyo: true, repeat: 1 });
-  await wait(0.26);
+  await wait(0.26 * pace);
   for (let i = 0; i < earned; i++) {
     if ($('done').hidden) return; const box = $('winStars').children[i]; if (!box) return; box.insertAdjacentHTML('beforeend', icon('star')); const s = box.lastChild;
-    gsap.fromTo(s, { scale: 3.2, rotation: -120, opacity: 0 }, { scale: 1, rotation: 0, opacity: 1, duration: 0.29, ease: 'power2.in' }); await wait(0.28);
+    gsap.fromTo(s, { scale: 3.2, rotation: -120, opacity: 0 }, { scale: 1, rotation: 0, opacity: 1, duration: 0.29 * pace, ease: 'power2.in' }); await wait(0.28 * pace);
     Sound.star(i); buzz(18); const p = local(box); FX.sparkle(p.x, p.y, 14, '#fff27a', 90); gsap.fromTo(box, { scale: 1.25 }, { scale: 1, duration: 0.5, ease: 'elastic.out(1.2,.4)' });
   }
   if (gain && !$('done').hidden) {
@@ -873,10 +890,10 @@ async function win() {
 }
 $('continue').onclick = () => {
   Sound.click(); closeOverlay('done');
-  if (L % PER_WORLD === 0) worldFinale(worldOf(L)); else { world = worldOf(L); goOn = true; show('map'); }
+  if (L % PER_WORLD === 0) worldFinale(worldOf(L)); else { pendingHop = 0; startLevel(L + 1); }
 };
-$('toWorld').onclick = () => { Sound.click(); closeOverlay('done'); world = worldOf(L); goOn = false; show('map'); };
-$('replay').onclick = () => { Sound.click(); closeOverlay('done'); pendingHop = 0; startLevel(L); if (screen === 'game') enter(); };
+$('toWorld').onclick = () => { Sound.click(); closeOverlay('done'); world = worldOf(L); show('map'); };
+$('replay').onclick = () => { Sound.click(); closeOverlay('done'); pendingHop = 0; startLevel(L); };
 /* Level 25 of a world: celebrate, then reveal and open the next world. */
 async function worldFinale(w) {
   const o = $('orbit'), nx = WORLDS[w + 1], built = worldBuilt(w + 1), many = LEVELS[lastOf(w) - 1].cells.length, btn = $('worldBtn');
