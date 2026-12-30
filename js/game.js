@@ -47,16 +47,34 @@ let screen = 'menu';
 let cameFrom = 0;                                                         // the level the player has just left: the map opens on it
 function show(to, after) {
   const a = $(screen), b = $(to); if (to === screen) { after && after(); return; }
+  const under = laidOut; laidOut = '';                                       // whatever happens next, the map under the start screen is used now or not at all
+  if (to === 'map' && a.id === 'menu' && under && under === mapKey()) {        // it is there already: the start screen only has to fade away from it
+    screen = to; idles.forEach(i => i.pause()); b.inert = false; gsap.killTweensOf([a, b]); gsap.set(b, { zIndex: 1, clearProps: 'opacity,willChange' }); gsap.set(a, { zIndex: 2, willChange: 'opacity' }); setMood(world); fetchAhead();
+    gsap.fromTo(a, { opacity: 1 }, { opacity: 0, duration: 0.28, ease: 'power1.inOut', clearProps: 'opacity,willChange', onComplete() { if (screen === to) { a.hidden = true; still(false); after && after(); } } }); return;
+  }
+  $('map').inert = false;
   still(false); screen = to; b.hidden = false; ['menu', 'map', 'game'].forEach(i => { if ($(i) !== a && $(i) !== b) $(i).hidden = true; }); gsap.killTweensOf([a, b]);
   idles.forEach(a => to === 'menu' ? a.play() : a.pause()); if (to !== 'map') { clearTimeout(ahead); $('mapWorld').querySelectorAll('.fly').forEach(b => b.tween && b.tween.kill()); }
   if (to === 'map') { $('mapWorld').textContent = ''; cameFrom = a.id === 'game' ? L : 0; buildMap(); cameFrom = 0; }      // the old map goes first, or it would be laid out once more for nothing
   gsap.set(b, { zIndex: 2 }); gsap.set(a, { zIndex: 1 });
   /* A plain fade. Nothing is scaled, because a phone would have to draw the whole long map again for that; and what moves by itself holds still meanwhile. */
   still(true); let gone = false; const fade = () => { if (gone || screen !== to) return; gone = true;
-    gsap.fromTo(b, { opacity: 0 }, { opacity: 1, duration: 0.3, ease: 'power1.out', clearProps: 'opacity,willChange', onComplete() { still(false); if (screen === to) { a.hidden = true; after && after(); } } }); };
+    gsap.fromTo(b, { opacity: 0 }, { opacity: 1, duration: 0.3, ease: 'power1.out', clearProps: 'opacity,willChange', onComplete() { still(false); if (screen === to) { a.hidden = true; after && after(); if (to === 'menu') later(layOut, 1.2); } } }); };
   gsap.set(b, { opacity: 0, willChange: 'opacity' }); if (to === 'map') whenDrawn().then(fade); else fade();
 }
-const still = on => app.classList.toggle('hold', on);
+/* Holds the moving parts of the map and the board still. The animations themselves are told, not a style rule: a rule for "everything" made the phone work out the looks of the whole game anew, twice for every change of screen. */
+let frozen = [];
+function still(on) {
+  if (!on) { frozen.forEach(a => { try { a.play(); } catch (e) { /* its part is gone */ } }); frozen = []; return; }
+  for (const id of ['map', 'game']) if (!$(id).hidden && $(id).getAnimations) for (const a of $(id).getAnimations({ subtree: true })) if (a.playState === 'running' && !frozen.includes(a)) { a.pause(); frozen.push(a); }
+}
+/* The map behind the Play button is not only loaded but laid out and painted while the start screen covers it, so that a tap has nothing left to wait for. */
+let laidOut = '';
+const mapKey = () => [world, save.unlocked, save.skin, app.clientWidth, app.clientHeight, pendingHop, JSON.stringify(save.stars)].join('|'), later = (f, s) => setTimeout(f, s * 1000);
+function layOut() {
+  if (screen !== 'menu' || trip || pendingHop || !$('game').hidden || laidOut === mapKey()) return; const m = $('map'); m.inert = true; m.style.zIndex = 1; $('menu').style.zIndex = 2; m.hidden = false; buildMap(true); laidOut = mapKey();
+  requestAnimationFrame(() => requestAnimationFrame(() => { if (laidOut) still(true); }));
+}
 /* the pictures of the map that are in view, decoded; half a second at most, so that a slow connection never keeps anybody waiting */
 const whenDrawn = (most = 0.5) => Promise.race([Promise.all([...$('mapWorld').querySelectorAll('img.art,.live img')].filter(onScreen).map(i => i.decode().catch(() => {}))), wait(most)]).then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
 function openOverlay(id) {
@@ -139,7 +157,8 @@ let warm = [];
 async function warmUp() {
   const w = world, rest = ms => new Promise(r => setTimeout(r, ms)); warm = [];
   for (const u of [...WORLDS[w].art].reverse().concat(liveFiles(w))) { if (screen !== 'menu' || world !== w) return; const i = new Image(); i.decoding = 'async'; i.src = u; warm.push(i); await i.decode().catch(() => {}); await rest(150); }
-  roadOf(w);
+  roadOf(w); for (const W of WORLDS) { const i = new Image(); i.src = W.thumb; warm.push(i); await i.decode().catch(() => {}); }      // and the little pictures of the list of worlds
+  layOut();
 }
 /* The parts of a map that move: sails, a balloon, a water wheel, lanterns… The phone's graphics chip moves them on its own (only transform and
    opacity change), and whatever is out of sight stands still (watchMoving). */
@@ -152,7 +171,10 @@ function liveParts(w, box) {
     + (W.bubbles || []).map(([x, y], i) => `<div class="live bubbles" style="${box(x - 30, y - 330, 60, 330)};--t:${-i * 1.3}s">${'<i></i>'.repeat(4)}</div>`).join('')
     + (W.live.some(p => p[1] === 'wheel') ? `<div class="live splash" style="${box(230, 1050, 110, 60)}">${'<i></i>'.repeat(5)}</div>` : '');
 }
-function buildMap() {
+/* One, two or three stars as one picture each. Three drawings under every circle, seventy-five on a map, were half of the work of opening it. */
+{ const one = id => $(id).innerHTML, grad = $('g-star').outerHTML, at = [[0, 0], [47, 8.2], [94, 0]];
+  document.head.append(Object.assign(document.createElement('style'), { textContent: [1, 2, 3].map(n => `.node .s${n}{background-image:url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 142 57"><defs>${grad}</defs>${at.map(([x, y], j) => `<g transform="translate(${x} ${y})">${one(j < n ? 'i-star' : 'i-nostar')}</g>`).join('')}</svg>`)}")}`).join('') })); }
+function buildMap(waiting) {
   const w = world, W = roadOf(w), el = $('mapWorld'), sc = $('mapScroll'), vw = app.clientWidth * W.zoom, k = vw / 960;
   const done = save.unlocked > lastOf(w), cur = Math.min(save.unlocked, lastOf(w)), ci = cur - firstOf(w), pc = (x, y) => `left:${x / 9.6}%;top:${y / W.h * 100}%`;
   setMood(w); drawCoins(); $('worldName').textContent = W.name; $('worldRange').textContent = `Levels ${firstOf(w)}–${lastOf(w)}`; $('starTotal').textContent = starsIn(w);
@@ -166,7 +188,7 @@ function buildMap() {
   W.spots.forEach(([x, y], i) => {
     const l = firstOf(w) + i, open = l <= save.unlocked, st = save.stars[l] || 0;
     const hard = SUPER_HARD.includes(l);
-    h += `<button class="node${hard ? ' hard' : ''} ${open ? FAMILY[Math.floor(i / 5)] : 'locked'}${l === cur && !done ? ' now' : ''}" data-level="${l}" style="${pc(x, y)}" aria-label="Level ${l}${hard ? ', super hard' : ''}${open ? `, ${st} of 3 stars` : ', locked'}"><div class="disc">${open ? `<span>${l}</span>` : icon('lock')}</div>${hard ? `<img class="hot" src="img/thorns.webp" alt="">` : ''}${open && st ? `<div class="st">${[0, 1, 2].map(j => icon(j < st ? 'star' : 'nostar')).join('')}</div>` : ''}</button>`;
+    h += `<button class="node${hard ? ' hard' : ''} ${open ? FAMILY[Math.floor(i / 5)] : 'locked'}${l === cur && !done ? ' now' : ''}" data-level="${l}" style="${pc(x, y)}" aria-label="Level ${l}${hard ? ', super hard' : ''}${open ? `, ${st} of 3 stars` : ', locked'}"><div class="disc">${open ? `<span>${l}</span>` : icon('lock')}</div>${hard ? `<img class="hot" src="img/thorns.webp" alt="">` : ''}${open && st ? `<div class="st s${st}"></div>` : ''}</button>`;
   });
   const nx = WORLDS[w + 1], ready = done && worldBuilt(w + 1);
   h += `<div class="gate" style="${pc(...W.exit)}">${ready ? `<button class="btn sage" data-world="${w + 1}">${nx.name}</button>` : `<div class="sign">${nx ? nx.name : W.name}<small>${done ? nx ? 'Growing soon' : 'You did it all!' : `Finish level ${lastOf(w)}`}</small></div>`}</div>`;
@@ -196,7 +218,7 @@ function buildMap() {
     const a = W.at[ci - 1], b = W.at[ci], o = { l: a }; hopFollow = true; put(on(a)); look(on(a).y);
     gsap.to(o, { l: b, duration: 1.1, delay: 0.45, ease: 'power1.inOut', onUpdate() { if (!m.isConnected) return; const q = on(o.l); put(q); if (hopFollow) look(q.y); }, onComplete() { const nn = el.querySelector('.node.now'); if (!nn || screen !== 'map') return; Sound.pop(3); gsap.fromTo(nn, { scale: 0.7 }, { scale: 1, duration: 0.7, ease: 'elastic.out(1.2,.4)', clearProps: 'scale' }); const r = local(nn); FX.sparkle(r.x, r.y, 16); } });
   }
-  pendingHop = 0; watchMoving(); fetchAhead();
+  pendingHop = 0; watchMoving(); if (!waiting) fetchAhead();
 }
 let hopFollow = true;                                                    // the map follows the marker until the player touches it
 ['touchstart', 'wheel', 'pointerdown'].forEach(e => $('mapScroll').addEventListener(e, () => { hopFollow = false; }, { passive: true }));
