@@ -840,7 +840,7 @@ async function win() {
   $('winCoins').className = gain ? 'gain' : 'none'; $('winCoins').innerHTML = gain ? `${icon('coin')}<b>+${gain}</b>` : best === 3 ? 'All 300 coins of this level are yours already.' : `Beat your best of ${best} ${best === 1 ? 'star' : 'stars'} for more coins.`; $('winCoins').style.visibility = gain ? 'hidden' : '';
   $('winStars').innerHTML = [0, 1, 2].map(() => `<div>${icon('nostar')}</div>`).join('');
   $('winRow').innerHTML = pos.map((c, f) => `<img src="${src(f)}" alt="" style="width:${Math.min(16, 118 / n)}%">`).join('');
-  const more = level % PER_WORLD !== 0; $('continue').firstChild.textContent = more ? 'Next level' : 'Continue'; $('nextNo').textContent = level + 1; $('nextNo').hidden = $('toWorld').hidden = !more;      // the end of a world is celebrated first
+  const more = level % PER_WORLD !== 0; $('continue').textContent = more ? `Next level ${level + 1}` : 'Continue'; $('toWorld').hidden = !more;      // the end of a world is celebrated first
   openOverlay('done'); $('continue').focus({ preventScroll: true });
   if (!calm) gsap.fromTo('#winRow img', { y: 0 }, { y: -10, duration: 0.3, stagger: { each: 0.09, repeat: -1, repeatDelay: 1.4, yoyo: false }, ease: 'sine.inOut', yoyo: true, repeat: 1 });
   await wait(0.26);
