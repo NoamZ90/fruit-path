@@ -65,7 +65,7 @@ function show(to, after) {
 /* Holds the moving parts of the map and the board still. The animations themselves are told, not a style rule: a rule for "everything" made the phone work out the looks of the whole game anew, twice for every change of screen. */
 let frozen = [];
 function still(on) {
-  if (!on) { frozen.forEach(a => { try { a.play(); } catch (e) { /* its part is gone */ } }); frozen = []; return; }
+  if (!on) { frozen.forEach(a => { try { if (a.playState === 'paused') a.play(); } catch (e) { /* its part is gone */ } }); frozen = []; return; }
   for (const id of ['map', 'game']) if (!$(id).hidden && $(id).getAnimations) for (const a of $(id).getAnimations({ subtree: true })) if (a.playState === 'running' && !frozen.includes(a)) { a.pause(); frozen.push(a); }
 }
 /* The map behind the Play button is not only loaded but laid out and painted while the start screen covers it, so that a tap has nothing left to wait for. */
@@ -358,7 +358,7 @@ function resetBoard(kept) {
     t.innerHTML = HEX;
     B.append(t); tiles[i] = t;
   });
-  const p = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); p.setAttribute('class', 'path'); B.append(p); B.insertAdjacentHTML('beforeend', '<div id="linksLow"></div><svg id="gates"></svg><div id="links"></div><div id="pads"></div>');
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); p.setAttribute('class', 'path'); B.append(p); B.insertAdjacentHTML('beforeend', '<div id="linksLow"></div><div id="gates"></div><div id="links"></div><div id="pads"></div>');
   for (let f = 0; f < n; f++) if (pos[f] >= 0) addPiece(f);
   $('tray').className = n > 21 ? 'seven eight' : n > 12 ? 'seven' : n > 10 ? 'six' : '';
   $('tray').innerHTML = pos.map((c, f) => `<div class="slot${mate[f] >= 0 ? ' linked' : ''}" ${mate[f] >= 0 ? `style="${kinOf(f)}"` : ''} role="button" tabindex="0" data-fruit="${f}" aria-label="${nameOf(f)}${mate[f] >= 0 ? ', linked to ' + nameOf(mate[f]) : ''}"><span class="pic"><img class="sil" src="${src(f)}" alt=""><img class="full" src="${src(f)}" alt="">${badge(f)}</span>${tag(f)}<span class="nm">${nameOf(f)}</span></div>`).join('');
@@ -376,7 +376,7 @@ function layout() {
   W1 = Math.floor(Math.min((A.clientWidth - 16) / w, (A.clientHeight - 10) / h, 118)); origin = [(x0 + x1) / 2, (y0 + y1) / 2 + 0.05];
   tiles.forEach((t, i) => { t.style.cssText = `width:${W1}px;height:${W1 * 1.26}px;left:${(P[i][0] - origin[0] - 0.5) * W1}px;top:${(P[i][1] - origin[1] - 0.57) * W1}px`; });
   const s = $('board').querySelector('.path'); s.setAttribute('viewBox', '0 0 1 1'); s.style.cssText = `width:${W1}px;height:${W1}px;left:0;top:0`;
-  $('gates').setAttribute('viewBox', '0 0 1 1'); $('gates').style.cssText = `width:${W1}px;height:${W1}px`;
+  $('gates').style.fontSize = W1 + 'px';
   pieces.forEach((p, f) => p && setPiece(f)); drawPath(); drawLinks(); drawPads();
 }
 function setPiece(f) { const [x, y] = centre(pos[f]), w = W1 * 0.7, p = pieces[f]; p.style.width = w + 'px'; p.style.fontSize = w * 0.3 + 'px'; p.style.left = (x - origin[0]) * W1 - w / 2 + 'px'; p.style.top = (y - origin[1] - 0.025) * W1 - w / 2 + 'px'; }
@@ -391,7 +391,7 @@ function drawPath() {
 }
 function refresh() {
   settle();
-  tiles.forEach((t, c) => { const f = pos.indexOf(c); t.className = 'tile' + (f >= 0 ? ' full' : selected >= 0 ? ' pick' : '') + (lv.fixed.includes(f) ? ' fixed' : ''); t.setAttribute('aria-label', (f >= 0 ? nameOf(f) + (lv.fixed.includes(f) ? ', clue' : locks.has(f) ? ', locked' : '') : 'Empty tile') + lv.portals.map((p, i) => p.some(e => e[0] === c) ? `, ${PORTS[i][2]} portal` : '').join('')); const g = t.querySelector('.ghost'); if (g) g.remove(); });
+  tiles.forEach((t, c) => { const f = pos.indexOf(c), look = 'tile' + (f >= 0 ? ' full' : selected >= 0 ? ' pick' : '') + (lv.fixed.includes(f) ? ' fixed' : ''); if (t.className !== look) t.className = look; t.setAttribute('aria-label', (f >= 0 ? nameOf(f) + (lv.fixed.includes(f) ? ', clue' : locks.has(f) ? ', locked' : '') : 'Empty tile') + lv.portals.map((p, i) => p.some(e => e[0] === c) ? `, ${PORTS[i][2]} portal` : '').join('')); const g = t.querySelector('.ghost'); if (g) g.remove(); });
   pieces.forEach(p => p && p.classList.remove('wrong'));
   slots.forEach((s, f) => { s.classList.toggle('used', pos[f] >= 0); s.classList.toggle('sel', f === selected); s.classList.remove('hinted'); });
   $('undo').disabled = !history.length; showHints(); drawPath(); drawLinks(); drawPads(); light(); keepBoard();
@@ -478,7 +478,7 @@ HOW[E.LINKS_FROM] = () => { const [a, b] = lv.links[0], A = nameOf(a), B = nameO
 /* level 126 introduces the portals, on a small board of the card's own: nothing here says which fruits belong at the gates of the level */
 HOW[E.PORTALS_FROM] = () => ({ title: 'Portals', go: 'Let me try',
   steps: ['<b>A glowing side is a gate.</b> Two gates of the same colour are one portal.', '<b>The path goes in here and comes out there.</b> So the next letter may stand on the other side.', '<b>A gate belongs to the tile it lights up.</b> Which fruits stand there is for you to find out.'],
-  demo: [[0, 0, 0], [1, 0, 1], [3, 0, 2], [4, 0, 3]], extra: `<svg class="ports" viewBox="0 0 5.1 1.3">${gate([2.05, 0.57], 180, 0)}${gate([3.05, 0.57], 0, 0)}</svg>` });
+  demo: [[0, 0, 0], [1, 0, 1], [3, 0, 2], [4, 0, 3]], extra: `<div class="ports">${gate([2.05, 0.57], 180, 0)}${gate([3.05, 0.57], 0, 0)}</div>` });
 const HEX = `<svg class="hex" viewBox="0 0 100 126"><path class="side" d="${roundHex(50, 67, 55, 0.2)}"/><path class="face" d="${roundHex(50, 57, 55, 0.2)}"/><path class="well" d="${roundHex(50, 57, 43, 0.22)}"/><path class="lip" d="${roundHex(50, 57, 43, 0.22)}"/><path class="shine" d="M12 40 Q12 35 16 32.500 L34 22"/></svg>`;
 function explain() {
   const h = typeof HOW[L] === 'function' ? HOW[L]() : HOW[L]; $('howTitle').textContent = h.title; $('howGo').textContent = h.go; $('howSteps').innerHTML = h.steps.map(s => `<li><span>${s}</span></li>`).join('');
@@ -591,7 +591,7 @@ function chainUp(f) {
 const PORTS = [['#dcb0fc', '#a86fe0', 'purple'], ['#ffc08a', '#ee9140', 'orange'], ['#9dd5fe', '#4ea6ec', 'blue']];
 const heading = d => { const [q, r] = E.DIRS[d]; return [q + r / 2, r * 0.866]; }, gateAt = ([c, d]) => { const [x, y] = centre(c), [a, b] = heading(d); return [x + a / 2, y + b / 2]; }, mouth = e => { const g = gateAt(e), c = centre(e[0]); return g.map((v, k) => v + (c[k] - v) * 0.3); };      // where the path ends, just inside the gate
 /* A gate is one side of its tile in another colour: it covers the rim between two corners. (x, y) is the middle of that edge, and the tile lies towards `turn` degrees. */
-const gate = ([x, y], turn, i, on) => `<g class="pgate${on ? ' on' : ''}" data-port="${i}" transform="translate(${x} ${y}) rotate(${turn})"><g class="ring"><image class="halo" href="img/gate${i}-glow.webp" x="-.12" y="-.7" width="1.3" height="1.4" style="animation-delay:${-0.7 * i}s"/><image class="rim" href="img/gate${i}.webp" x="0" y="-.3" width=".144" height=".6" preserveAspectRatio="none"/></g></g>`;
+const gate = ([x, y], turn, i, on) => `<div class="pgate${on ? ' on' : ''}" data-port="${i}" style="left:${x.toFixed(4)}em;top:${y.toFixed(4)}em;rotate:${turn}deg"><div class="ring"><img class="halo" src="img/gate${i}-glow.webp" alt="" style="animation-delay:${-0.7 * i}s"><img class="rim" src="img/gate${i}.webp" alt=""></div></div>`;      // in tile widths. Plain pictures, because light that breathes inside an svg is painted anew sixty times a second on an iPhone
 function drawPortals() {
   if (!W1 || !$('gates')) return; let h = '';
   lv.portals.forEach((p, i) => {
@@ -845,12 +845,13 @@ $('game').addEventListener('keydown', e => {      // keyboard: Enter picks and p
   if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (s && !s.classList.contains('used')) tap({ f: +s.dataset.fruit, tile: -1 }); else if (t) tap({ f: -1, tile: +t.dataset.cell }); }
   if (t && (e.key === 'Backspace' || e.key === 'Delete')) { const f = pos.indexOf(+t.dataset.cell); if (f >= 0) takeBack(f); }
 });
-document.addEventListener('touchmove', e => { if (!e.target.closest('#mapScroll,#shopList,#pack .panel,#players .panel,#howto .panel,input')) e.preventDefault(); }, { passive: false });
+/* Not on the whole document: a scroll of the map would have to wait for this script at every step. The map and the shop keep to their css (touch-action). */
+document.querySelectorAll('#menu,#game,.overlay').forEach(s => s.addEventListener('touchmove', e => { if (!e.target.closest('#pack .panel,#players .panel,#howto .panel,input')) e.preventDefault(); }, { passive: false }));
 /* The page never grows. Safari does not always keep to the rules in the page's head and in the css: the second of two quick taps, and two fingers, are kept from it here.
    A tap that is kept from Safari would press nothing, so what lies under it is pressed from here. */
 {
   let last = 0, x = 0, y = 0;
-  document.addEventListener('touchstart', e => { x = e.touches[0].clientX; y = e.touches[0].clientY; if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false, capture: true });
+  document.addEventListener('touchstart', e => { x = e.touches[0].clientX; y = e.touches[0].clientY; }, { passive: true, capture: true });
   document.addEventListener('touchend', e => {
     const t = e.changedTouches[0], quick = e.timeStamp - last < 450, still = Math.hypot(t.clientX - x, t.clientY - y) < 12; last = still ? e.timeStamp : 0;
     if (!quick || !still || !e.cancelable || e.target.closest('input,textarea,.shareRow')) return;
@@ -881,10 +882,9 @@ async function win() {
   $('winText').textContent = earned === 3 ? `Level ${level} finished with all three stars.` : earned === 2 ? 'Fewer wrong turns will earn the third star.' : 'You made it through. Replay any time for more stars.';
   $('winCoins').className = gain ? 'gain' : 'none'; $('winCoins').innerHTML = gain ? `${icon('coin')}<b>+${gain}</b>` : best === 3 ? 'All 300 coins of this level are yours already.' : `Beat your best of ${best} ${best === 1 ? 'star' : 'stars'} for more coins.`; $('winCoins').style.visibility = gain ? 'hidden' : '';
   $('winStars').innerHTML = [0, 1, 2].map(() => `<div>${icon('nostar')}</div>`).join('');
-  $('winRow').innerHTML = pos.map((c, f) => `<img src="${src(f)}" alt="" style="width:${Math.min(16, 118 / n)}%">`).join('');
+  $('winRow').innerHTML = pos.map((c, f) => `<img src="${src(f)}" alt="" style="width:${Math.min(16, 118 / n)}%;animation-delay:${(f * 0.09).toFixed(2)}s">`).join('');
   const more = level % PER_WORLD !== 0; $('continue').textContent = more ? `Next level ${level + 1}` : 'Continue'; $('toWorld').hidden = !more;      // the end of a world is celebrated first
   openOverlay('done'); $('continue').focus({ preventScroll: true });
-  if (!calm) gsap.fromTo('#winRow img', { y: 0 }, { y: -10, duration: 0.3, stagger: { each: 0.09, repeat: -1, repeatDelay: 1.4, yoyo: false }, ease: 'sine.inOut', yoyo: true, repeat: 1 });
   await wait(0.26 * pace);
   for (let i = 0; i < earned; i++) {
     if ($('done').hidden) return; const box = $('winStars').children[i]; if (!box) return; box.insertAdjacentHTML('beforeend', icon('star')); const s = box.lastChild;
@@ -936,7 +936,7 @@ async function arrive(w, o, ring) {
   name.replaceChildren(...W.name.split(' ').map(word => { const line = document.createElement('span'); for (const c of word) { const i = document.createElement('i'); i.textContent = c; letters.push(i); line.append(i); } return line; })); name.setAttribute('aria-label', W.name);
   levels.textContent = `Levels ${firstOf(w)}–${lastOf(w)}`;
   gsap.killTweensOf(ring, 'k'); gsap.to(ring, { k: 0.72, duration: 0.28, ease: 'power2.out', onUpdate: ring.put }); gsap.to(['#worldTitle', '#worldStars'], { scale: 0.6, opacity: 0, duration: 0.25 }); Sound.hint(); await wait(0.3); if ($('worldDone').hidden) return;
-  gsap.to(ring, { k: 3.4, duration: 0.55, ease: 'power2.in', onUpdate: ring.put }); gsap.to(o.querySelector('svg'), { scale: 0, rotation: 200, transformOrigin: '50% 50%', duration: 0.3, ease: 'back.in(2)' }); await wait(0.28); if ($('worldDone').hidden) return;
+  gsap.to(ring, { k: 3.4, duration: 0.55, ease: 'power2.in', onUpdate: ring.put, onComplete() { const x = gsap.getById('orbit'); if (x) x.kill(); } }); gsap.to(o.querySelector('svg'), { scale: 0, rotation: 200, transformOrigin: '50% 50%', duration: 0.3, ease: 'back.in(2)' }); await wait(0.28); if ($('worldDone').hidden) return;
   gsap.set([tag2, levels, go], { autoAlpha: 0 }); gsap.set(letters, { opacity: 0 }); el.hidden = false; setMood(w); Sound.world(); buzz([20, 30, 60, 30, 60]);
   if (calm) gsap.fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.3 }); else { gsap.fromTo(el, { clipPath: 'circle(0% at 50% 34%)' }, { clipPath: 'circle(120% at 50% 34%)', duration: 0.8, ease: 'power2.inOut', clearProps: 'clipPath' }); gsap.fromTo(scene, { scale: 1.22 }, { scale: 1, duration: 2.4, ease: 'power2.out' }); }
   gsap.fromTo(tag2, { scale: 0, rotation: -14 }, { scale: 1, rotation: -3, autoAlpha: 1, duration: 0.55, delay: 0.5, ease: 'back.out(2.4)' });
