@@ -339,7 +339,7 @@ function startLevel(l) {
   if (!check.ok) { console.error('Level ' + l, check.errors); return; }     // a broken board is never shown
   L = l; lv = def; n = def.cells.length; world = worldOf(l); setMood(world); ({ way: adj, touch } = E.maps(def)); mate = E.partners(n, def.links); $('levelName').textContent = 'Level ' + l; $('game').classList.toggle('hard', SUPER_HARD.includes(l)); $('blaze').hidden = true;
   Sound.hush(); unshout(); const kept = keptBoard(l, def); back = !!kept; count = { hints: kept ? kept.hints || 0 : 0, wrong: kept ? kept.wrong || 0 : 0 }; backing = !!(kept && kept.backing); seconds = kept ? kept.seconds || 0 : 0; $('game').hidden = false;
-  showLock(); resetBoard(kept); show('game', () => { fit(); enter(); });
+  showLock(); showLetters(); resetBoard(kept); show('game', () => { fit(); enter(); });
   fit(); comeIn();
 }
 /* a level comes in as one: tiles, gates, fruits and the tray together, while the screen fades in */
@@ -415,7 +415,7 @@ function tip(l) {                                                         // the
 }
 /* Levels 1 and 2 teach the game. A card explains the goal, every fruit wears its first letter, and the next fruit, the fruits it has to touch
    and the tiles it may stand on light up. Level 1 shows each move with a hand; level 2 leaves the choice to the player. */
-const teaching = () => L < 3, letter = f => nameOf(f)[0], badge = f => teaching() ? `<b class="abc">${letter(f)}</b>` : '';
+const teaching = () => L < 3, letter = f => nameOf(f)[0], badge = f => `<b class="abc" aria-hidden="true">${letter(f)}</b>`;
 const HOW = [null,
   { title: 'How to play', go: 'Show me', steps: ['<b>The goal:</b> fill every tile, and make one path of fruits.', '<b>The order:</b> the path follows the ABC. <i>A</i>pple, <i>B</i>anana, <i>C</i>herry…', '<b>The rule:</b> each fruit must touch the letter before it and the letter after it.'],
     demo: [[0, 0, 0], [1, 0, 1], [2, 0, 2], [3, 0, 3], [4, 0, 4]] },
@@ -672,6 +672,10 @@ const PAD = '<svg class="pad" aria-hidden="true"><use href="#i-padlock"/></svg>'
 function drawPads() { if ($('pads') && W1) $('pads').innerHTML = [...locks].map(f => PAD.replace('<svg ', `<svg data-fruit="${f}" style="font-size:${W1}px;${spotOf(...centre(pos[f]))}" `)).join(''); }
 /* The lock is an extra: it is in the tools only for those who switch it on in the settings of their phone. Switched off, it lets go of every fruit, and each stays where it is. */
 const LOCKING = 'fruitpath.lock', lockOn = () => { try { return localStorage.getItem(LOCKING) === '1'; } catch (e) { return false; } };
+/* For anyone who finds the alphabet hard: every fruit wears its letter, in all levels. Like the lock, a setting of this device. The letters are always there and css shows them, so the switch works in the middle of a level too. */
+const LETTERS = 'fruitpath.letters', lettersOn = () => { try { return localStorage.getItem(LETTERS) === '1'; } catch (e) { return false; } };
+function showLetters() { app.classList.toggle('letters', teaching() || lettersOn()); app.classList.toggle('always', lettersOn()); }
+$('abcOn').onchange = e => { try { localStorage.setItem(LETTERS, e.target.checked ? '1' : '0'); } catch (x) { /* storage blocked */ } e.target.checked = lettersOn(); Sound.click(); showLetters(); };
 function showLock() { const on = lockOn() && !teaching(); $('lock').hidden = !on; $('lock').parentNode.classList.toggle('four', on); }
 $('lockOn').onchange = e => { try { localStorage.setItem(LOCKING, e.target.checked ? '1' : '0'); } catch (x) { /* storage blocked */ } e.target.checked = lockOn(); Sound.click(); showLock(); if (!lockOn() && lv && pos) { arm(false); locks.forEach(f => loose.add(f)); locks.clear(); if (screen === 'game' && !busy) refresh(); } };
 function arm(on) { armed = on; $('lock').classList.toggle('on', on); $('lock').setAttribute('aria-pressed', on); }
@@ -970,7 +974,7 @@ $('unlockStay').onclick = () => { Sound.click(); closeOverlay('unlocked'); };
 
 /* ---------- settings ---------- */
 const SLIDERS = [['volMusic', 'music'], ['volSfx', 'sfx'], ['volVoice', 'voice']];
-function syncSettings() { SLIDERS.forEach(([i, k]) => { $(i).value = save[k] * 100; $(i).style.setProperty('--v', save[k] * 100 + '%'); }); $('mute').checked = save.mute; $('talk').checked = save.talk; $('volVoice').disabled = !save.talk; $('vib').checked = save.vib; $('lockOn').checked = lockOn(); $('reset').textContent = 'Erase progress'; }
+function syncSettings() { SLIDERS.forEach(([i, k]) => { $(i).value = save[k] * 100; $(i).style.setProperty('--v', save[k] * 100 + '%'); }); $('mute').checked = save.mute; $('talk').checked = save.talk; $('volVoice').disabled = !save.talk; $('vib').checked = save.vib; $('lockOn').checked = lockOn(); $('abcOn').checked = lettersOn(); $('reset').textContent = 'Erase progress'; }
 SLIDERS.forEach(([i, k]) => { $(i).oninput = e => { save[k] = e.target.value / 100; e.target.style.setProperty('--v', e.target.value + '%'); applySound(); }; $(i).onchange = () => { store(); if (k === 'sfx') Sound.pop(2); if (k === 'voice') Sound.say('good', { delay: 0, must: true }); }; });
 $('talk').onchange = e => { save.talk = e.target.checked; $('volVoice').disabled = !save.talk; store(); applySound(); Sound.click(); if (save.talk) Sound.say('good', { must: true }); else Sound.hush(); };
 $('mute').onchange = e => { save.mute = e.target.checked; store(); applySound(); Sound.click(); };
