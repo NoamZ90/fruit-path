@@ -1,0 +1,17 @@
+# Runs on every change: no broken level and no broken promise about safety. The server has its own tests in the private repository.
+name: Checks
+on:
+  push: { branches: [main, ios] }
+  pull_request:
+permissions: { contents: read }
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node tools/check_levels.js
+      - run: node tools/check_security.js
