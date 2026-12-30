@@ -49,7 +49,7 @@ function show(to, after) {
   const a = $(screen), b = $(to); if (to === screen) { after && after(); return; }
   still(false); screen = to; b.hidden = false; ['menu', 'map', 'game'].forEach(i => { if ($(i) !== a && $(i) !== b) $(i).hidden = true; }); gsap.killTweensOf([a, b]);
   idles.forEach(t => t.paused(to !== 'menu')); if (to !== 'map') { clearTimeout(ahead); $('mapWorld').querySelectorAll('.fly').forEach(b => b.tween && b.tween.kill()); }
-  if (to === 'map') { cameFrom = a.id === 'game' ? L : 0; buildMap(); cameFrom = 0; }
+  if (to === 'map') { $('mapWorld').textContent = ''; cameFrom = a.id === 'game' ? L : 0; buildMap(); cameFrom = 0; }      // the old map goes first, or it would be laid out once more for nothing
   gsap.set(b, { zIndex: 2 }); gsap.set(a, { zIndex: 1 });
   /* A plain fade. Nothing is scaled, because a phone would have to draw the whole long map again for that; and what moves by itself holds still meanwhile. */
   still(true); let gone = false; const fade = () => { if (gone || screen !== to) return; gone = true;
@@ -294,12 +294,12 @@ function keptBoard(l, d) {
   return k && k.sign === signOf(d) && good(k.pos) && k.pos.includes(-1) ? { ...k, history: (k.history || []).filter(good), locks: (Array.isArray(k.locks) ? k.locks : []).filter(f => k.pos[f] >= 0 && !d.fixed.includes(f)) } : null;
 }
 function startLevel(l) {
-  const def = { portals: [], ...LEVELS[l - 1], links: E.linksOf(LEVELS[l - 1], l) }, check = E.validate(def);
-  if (!check.ok) { console.error('Level ' + l, check.errors); return; }     // an unsolvable board is never shown
+  const def = { portals: [], ...LEVELS[l - 1], links: E.linksOf(LEVELS[l - 1], l) }, check = E.validate(def, true);
+  if (!check.ok) { console.error('Level ' + l, check.errors); return; }     // a broken board is never shown
   L = l; lv = def; n = def.cells.length; world = worldOf(l); setMood(world); ({ way: adj, touch } = E.maps(def)); mate = E.partners(n, def.links); $('levelName').textContent = 'Level ' + l; $('game').classList.toggle('hard', SUPER_HARD.includes(l)); $('blaze').hidden = true;
   Sound.hush(); unshout(); const kept = keptBoard(l, def); back = !!kept; count = { hints: kept ? kept.hints || 0 : 0, wrong: kept ? kept.wrong || 0 : 0 }; backing = !!(kept && kept.backing); seconds = kept ? kept.seconds || 0 : 0; $('game').hidden = false;
-  showLock(); resetBoard(kept); show('game', () => { layout(); enter(); });
-  layout(); comeIn();
+  showLock(); resetBoard(kept); show('game', () => { fit(); enter(); });
+  fit(); comeIn();
 }
 /* a level comes in as one: tiles, gates, fruits and the tray together, while the screen fades in */
 function comeIn() {
@@ -311,7 +311,7 @@ let back = false;                                                         // thi
 function resetBoard(kept) {
   pos = new Array(n).fill(-1); lv.fixed.forEach(f => { pos[f] = lv.solution[f]; }); if (kept) pos = kept.pos.slice(); locks = new Set(kept && lockOn() ? kept.locks : []); loose = new Set(); arm(false);
   history = kept ? kept.history : []; combo = streak = 0; owed = null; selected = -1; hinted = kept && kept.hinted || null; busy = false; linkSeen = {}; stopHand();
-  const B = $('board'); B.innerHTML = ''; tiles = []; pieces = [];
+  const B = $('board'); B.innerHTML = ''; laid = ''; tiles = []; pieces = [];
   const order = lv.cells.map((c, i) => i).sort((a, b) => lv.cells[a][1] - lv.cells[b][1]);
   order.forEach(i => {
     const t = document.createElement('button'); t.className = 'tile'; t.dataset.cell = i;
@@ -325,9 +325,11 @@ function resetBoard(kept) {
   slots = [...$('tray').children]; refresh();
 }
 const centre = c => { const [q, r] = lv.cells[c]; return [q + r / 2, r * 0.866]; };
-let origin = [0, 0];
+/* lays the board out once for a level, and again only if the room for it has changed */
+let origin = [0, 0], laid = '';
+const roomNow = () => $('boardArea').clientWidth + 'x' + $('boardArea').clientHeight, fit = () => { if (laid !== roomNow()) layout(); };
 function layout() {
-  if (!lv || $('game').hidden) return;
+  if (!lv || $('game').hidden) return; laid = roomNow();
   const P = lv.cells.map((_, i) => centre(i)), xs = P.map(p => p[0]), ys = P.map(p => p[1]), G = lv.portals.flat().map(gateAt),      // a gate on the rim sticks out a little
     x0 = Math.min(...xs, ...G.map(g => g[0] + 0.33)), x1 = Math.max(...xs, ...G.map(g => g[0] - 0.33)), y0 = Math.min(...ys, ...G.map(g => g[1] + 0.4)), y1 = Math.max(...ys, ...G.map(g => g[1] - 0.4));
   const A = $('boardArea'), w = x1 - x0 + 1.06, h = y1 - y0 + 1.3;
@@ -1084,7 +1086,9 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   const seen = e => !!e && !e.hidden && e.getClientRects().length > 0;
   const swap = back => { if (fresh && !document.hidden && !seen($('game')) && !seen($('done')) && ![...document.querySelectorAll('[role=dialog]')].some(seen) && (back || seen($('play')))) { fresh = false; location.reload(); } };
   sw.addEventListener('controllerchange', () => { if (had) fresh = true; had = true; swap(); });
-  sw.register('sw.js', { updateViaCache: 'none' }).then(r => r && document.addEventListener('visibilitychange', () => { if (document.hidden) return; r.update().catch(() => {}); swap(true); })).catch(() => {});
+  /* It downloads the whole game for playing offline. That waits until the start screen is complete, so that the two do not share a slow connection. */
+  const later = f => { const go = () => setTimeout(f, 1500); document.readyState === 'complete' ? go() : addEventListener('load', go, { once: true }); };
+  later(() => sw.register('sw.js', { updateViaCache: 'none' }).then(r => r && document.addEventListener('visibilitychange', () => { if (document.hidden) return; r.update().catch(() => {}); swap(true); })).catch(() => {}));
   setInterval(swap, 1500, false);
 }
 self.FruitPath = { hints: () => save.hints, world: () => world, spots: w => roadOf(w).spots, state: () => ({ L, pos: pos && pos.slice(), count, seconds, screen, busy, earned }), tiles: () => tiles, slots: () => slots };

@@ -1,6 +1,6 @@
 /* Fruits in alphabetical order, the worlds, and every level.
    Boards were searched and checked by a generator with the same engine the game uses: each has exactly
-   one complete solution, and the game validates a board again before it opens it.
+   one complete solution, and tools/check_levels.js proves it again before every update.
    cells: axial hex coordinates [q,r]; solution[f]: the cell of fruit f; fixed: the clue fruits;
    links: Linked Fruits, pairs that must stand on tiles sharing an edge. Every level from 101 on has them, except 126 and 127: make new
    levels with tools/new_levels.js. portals: pairs of gates, from level 126 on, made by tools/portal_levels.js after tools/portal_plan.js. Should a level come without them, the game picks pairs from its solution (Engine.linksOf).
