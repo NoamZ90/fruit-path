@@ -309,7 +309,7 @@ function comeIn() {
 }
 let back = false;                                                         // this level was left half-way and is open again
 function resetBoard(kept) {
-  pos = new Array(n).fill(-1); lv.fixed.forEach(f => { pos[f] = lv.solution[f]; }); if (kept) pos = kept.pos.slice(); locks = new Set(kept ? kept.locks : []); arm(false);
+  pos = new Array(n).fill(-1); lv.fixed.forEach(f => { pos[f] = lv.solution[f]; }); if (kept) pos = kept.pos.slice(); locks = new Set(kept ? kept.locks : []); loose = new Set(); arm(false);
   history = kept ? kept.history : []; combo = streak = 0; owed = null; selected = -1; hinted = kept && kept.hinted || null; busy = false; linkSeen = {}; stopHand();
   const B = $('board'); B.innerHTML = ''; tiles = []; pieces = [];
   const order = lv.cells.map((c, i) => i).sort((a, b) => lv.cells[a][1] - lv.cells[b][1]);
@@ -344,10 +344,11 @@ function addPiece(f) {
 }
 function drawPath() {
   let d = ''; for (let f = 1; f < n; f++) if (pos[f] >= 0 && pos[f - 1] >= 0) { const a = centre(pos[f - 1]), b = centre(pos[f]); at = E.portalOf(lv.portals, pos[f - 1], pos[f]), line = (p, q) => { d += `M${p[0] - origin[0]} ${p[1] - origin[1] - 0.01}L${q[0] - origin[0]} ${q[1] - origin[1] - 0.01}`; };
-    if (at < 0) line(a, b); else { const [x, y] = lv.portals[at], there = x[0] === pos[f - 1]; line(a, gateAt(there ? x : y)); line(gateAt(there ? y : x), b); } }
+    if (at < 0) line(a, b); else { const [x, y] = lv.portals[at], there = x[0] === pos[f - 1]; line(a, mouth(there ? x : y)); line(mouth(there ? y : x), b); } }
   $('board').querySelector('.path').innerHTML = d ? `<path class="casing" d="${d}"/><path class="core" d="${d}"/><path class="flow" d="${d}"/>` : ''; drawPortals();
 }
 function refresh() {
+  settle();
   tiles.forEach((t, c) => { const f = pos.indexOf(c); t.className = 'tile' + (f >= 0 ? ' full' : selected >= 0 ? ' pick' : '') + (lv.fixed.includes(f) ? ' fixed' : ''); t.setAttribute('aria-label', (f >= 0 ? nameOf(f) + (lv.fixed.includes(f) ? ', clue' : locks.has(f) ? ', locked' : '') : 'Empty tile') + lv.portals.map((p, i) => p.some(e => e[0] === c) ? `, ${PORTS[i][2]} portal` : '').join('')); const g = t.querySelector('.ghost'); if (g) g.remove(); });
   pieces.forEach(p => p && p.classList.remove('wrong'));
   slots.forEach((s, f) => { s.classList.toggle('used', pos[f] >= 0); s.classList.toggle('sel', f === selected); s.classList.remove('hinted'); });
@@ -383,7 +384,7 @@ HOW[E.LINKS_FROM] = () => { const [a, b] = lv.links[0], A = nameOf(a), B = nameO
   demo: [[1.7, 0, -1], [2.7, 0, -1], [2.2, 1, -1], [1.2, 1, -1]], extra: [[1.7, 0], [2.7, 0], [2.2, 1], [1.2, 1]].map(([x, y], i) => `<div class="${i ? 'mark' : 'tied'}" style="${kinOf(0, 0)};font-size:19.6cqw;left:${(x + 0.55) / 5.1 * 100}%;top:${11.2 + y * 17}cqw">${i ? markOf([b]) : `${FRAME}${around(0)}<img src="${src(a)}" alt="">${tag(a)}`}</div>`).join('') }; };
 /* level 126 introduces the portals, on a small board of the card's own: nothing here says which fruits belong at the gates of the level */
 HOW[E.PORTALS_FROM] = () => ({ title: 'Portals', go: 'Let me try',
-  steps: ['<b>A glowing side is a gate.</b> Two gates of the same colour are one portal.', '<b>The path goes in here and comes out there.</b> So the next letter may stand on the other side.', '<b>A gate belongs to the tile it lies on.</b> Which fruits stand there is for you to find out.'],
+  steps: ['<b>A glowing side is a gate.</b> Two gates of the same colour are one portal.', '<b>The path goes in here and comes out there.</b> So the next letter may stand on the other side.', '<b>A gate belongs to the tile it lights up.</b> Which fruits stand there is for you to find out.'],
   demo: [[0, 0, 0], [1, 0, 1], [3, 0, 2], [4, 0, 3]], extra: `<svg class="ports" viewBox="0 0 5.1 1.3">${gate([2.05, 0.57], 180, 0)}${gate([3.05, 0.57], 0, 0)}</svg>` });
 const HEX = `<svg class="hex" viewBox="0 0 100 126"><path class="side" d="${roundHex(50, 67, 55, 0.2)}"/><path class="face" d="${roundHex(50, 57, 55, 0.2)}"/><path class="well" d="${roundHex(50, 57, 43, 0.22)}"/><path class="lip" d="${roundHex(50, 57, 43, 0.22)}"/><path class="shine" d="M12 40 Q12 35 16 32.500 L34 22"/></svg>`;
 function explain() {
@@ -493,11 +494,11 @@ function chainUp(f) {
 
 /* ---------- Portals (level 126 and up) ----------
    Two gates, each on one edge of a tile. The path may go on from the tile of one gate to the tile of the other, as if they touched.
-   A gate is a glowing side of its own tile, and its light falls onto that tile. A gate between two tiles closes that edge. Everything is drawn from `pos`, like the pairs. */
+   A gate is a glowing side of its own tile: dark along the outer edge, brighter towards its tile, and its light falls onto that tile alone. A gate between two tiles closes that edge. Everything is drawn from `pos`, like the pairs. */
 const PORTS = [['#dcb0fc', '#a86fe0', 'purple'], ['#ffc08a', '#ee9140', 'orange'], ['#9dd5fe', '#4ea6ec', 'blue']];
-const heading = d => { const [q, r] = E.DIRS[d]; return [q + r / 2, r * 0.866]; }, gateAt = ([c, d]) => { const [x, y] = centre(c), [a, b] = heading(d); return [x + a / 2, y + b / 2]; };
+const heading = d => { const [q, r] = E.DIRS[d]; return [q + r / 2, r * 0.866]; }, gateAt = ([c, d]) => { const [x, y] = centre(c), [a, b] = heading(d); return [x + a / 2, y + b / 2]; }, mouth = e => { const g = gateAt(e), c = centre(e[0]); return g.map((v, k) => v + (c[k] - v) * 0.3); };      // where the path ends, just inside the gate
 /* A gate is one side of its tile in another colour: it covers the rim between two corners. (x, y) is the middle of that edge, and the tile lies towards `turn` degrees. */
-const gate = ([x, y], turn, i, on) => `<g class="pgate${on ? ' on' : ''}" data-port="${i}" transform="translate(${x} ${y}) rotate(${turn})"><g class="ring"><image class="halo" href="img/gate${i}-glow.webp" x="-.578" y="-.7" width="1.3" height="1.4" style="animation-delay:${-0.7 * i}s"/><image class="rim" href="img/gate${i}.webp" x="0" y="-.3" width=".144" height=".6" preserveAspectRatio="none"/></g></g>`;
+const gate = ([x, y], turn, i, on) => `<g class="pgate${on ? ' on' : ''}" data-port="${i}" transform="translate(${x} ${y}) rotate(${turn})"><g class="ring"><image class="halo" href="img/gate${i}-glow.webp" x="-.578" y="-.7" width="1.3" height="1.4" style="animation-delay:${-0.7 * i}s"/><image class="rim" href="img/gate${i}.webp" x="-.02" y="-.3" width=".19" height=".6" preserveAspectRatio="none"/></g></g>`;
 function drawPortals() {
   if (!W1 || !$('gates')) return; let h = '';
   lv.portals.forEach((p, i) => {
@@ -518,7 +519,7 @@ function tryPlace(f, c, from) {
   const was = pos[f]; let base = pos.slice(), lost = [];
   if (was >= 0) {                                 // moving a fruit that is already on the board
     base[f] = -1;
-    if (!E.canPlace(adj, base, f, c, mate, touch)) { const r = E.removeFruit(pos, held(), f); base = r.pos; lost = r.removed.filter(x => x !== f); }
+    if (!E.canPlace(adj, base, f, c, mate, touch)) { const r = E.removeFruit(pos, held(f), f); base = r.pos; lost = r.removed.filter(x => x !== f); }
   }
   if (!E.canPlace(adj, base, f, c, mate, touch)) { illegal(f, c, base); return false; }
   snapshot(); lost.forEach(x => sendHome(x)); base[f] = c; pos = base; selected = -1; hinted = null; stopHand();
@@ -600,7 +601,7 @@ function fly(f, a, b, reveal) {
 function wrongTurn(gone) { if (!backing && gone.some(f => pos[f] !== lv.solution[f])) { count.wrong++; backing = true; } }
 /* takes fruit f off the board, together with every fruit that depended on it */
 function takeBack(f, from) {
-  if (locks.has(f)) return stuck(f); const r = E.removeFruit(pos, held(), f); if (!r.removed.length) return;
+  if (locks.has(f)) return toggleLock(f); const r = E.removeFruit(pos, held(f), f); if (!r.removed.length) return;
   snapshot(); wrongTurn(r.removed); combo = streak = 0; owed = null; hinted = null; r.removed.forEach((x, i) => sendHome(x, i ? null : from)); pos = r.pos; refresh(); Sound.undo();
   if (r.removed.length > 1) coach(`${r.removed.slice(1).map(nameOf).join(', ')} lost the link to a clue and went back too.`, 4); else coach('');
   learn(r.removed.length > 1 ? 3600 : 600);
@@ -619,31 +620,32 @@ $('restart').onclick = () => {
   if (any && !teaching() && !told) { told = true; coach('Sure of a fruit? Drag the lock onto it, and Restart will leave it in its place.', 6); }
 };
 /* ---------- The lock ----------
-   A lock holds a fruit where the player put it. It says nothing about whether that is right. A locked fruit cannot be dragged away, holds on to
-   its tile like a clue does, and Restart and Undo leave it alone. A Restart with a lock on the board is no new start: wrong turns, hints and time go on
+   A lock holds a fruit where the player put it. It says nothing about whether that is right. It holds on to its tile like a clue does, and Restart
+   and Undo leave it alone. Dragging a locked fruit takes the lock off, and the next drag moves the fruit. A Restart with a lock on the board is no new start: wrong turns, hints and time go on
    as they were, so the stars are worth exactly the same before and after it. */
-let locks = new Set(), armed = false, key = null, told = false;
-const PAD = '<svg class="pad" aria-hidden="true"><use href="#i-padlock"/></svg>', held = () => [...lv.fixed, ...locks];
+let locks = new Set(), loose = new Set(), armed = false, key = null, told = false;
+const PAD = '<svg class="pad" aria-hidden="true"><use href="#i-padlock"/></svg>', held = but => [...lv.fixed, ...locks, ...loose].filter(f => f !== but);
 /* the locks lie over everything else on the board, so that no chain or number covers one */
 function drawPads() { if ($('pads') && W1) $('pads').innerHTML = [...locks].map(f => PAD.replace('<svg ', `<svg data-fruit="${f}" style="font-size:${W1}px;${spotOf(...centre(pos[f]))}" `)).join(''); }
 function arm(on) { armed = on; $('lock').classList.toggle('on', on); $('lock').setAttribute('aria-pressed', on); }
-function stuck(f) { gsap.fromTo(pieces[f], { rotation: -8 }, { rotation: 0, duration: 0.5, ease: 'elastic.out(2,.25)', clearProps: 'transform' }); buzz(10); coach(`${nameOf(f)} is locked. Drag the lock onto it again to open it.`, 3.5); }
+/* Once its lock is open, a fruit that no path joins to a clue (after a Restart) still stays where it is until the player moves it. `loose` holds one fruit of every such run. */
+function settle() { const was = [...loose].filter(f => pos[f] >= 0); loose = new Set(); for (let u; (u = E.unsupported(pos, held())).length;) loose.add(was.find(f => u.includes(f)) ?? u[0]); }
 function toggleLock(f) {
   if (f < 0 || pos[f] < 0) return false; if (lv.fixed.includes(f)) { gsap.fromTo(pieces[f], { rotation: -8 }, { rotation: 0, duration: 0.5, ease: 'elastic.out(2,.25)', clearProps: 'transform' }); coach('Fruits on gold tiles are clues. They always stay.', 3); return false; }
   const on = !locks.has(f), p = pieces[f]; stopHand(); arm(false);
   if (on) { locks.add(f); refresh(); Sound.link(); buzz([10, 30, 16]); const q = local(p); FX.sparkle(q.x, q.y, 12, '#ffd257', 60); gsap.fromTo($('pads').querySelector(`[data-fruit="${f}"]`), { scale: 1.9, y: -10 }, { scale: 1, y: 0, duration: 0.45, ease: 'back.out(2.4)', transformOrigin: '50% 50%', clearProps: 'transform' }); coach(`${nameOf(f)} is locked. Restart will leave it here.`, 3.5); return true; }
-  else { locks.delete(f); Sound.undo(); buzz(8); coach(`${nameOf(f)} is free again.`, 2.5);
-    const lost = E.unsupported(pos, held()); if (lost.length) { wrongTurn(lost); hinted = null; lost.forEach(x => sendHome(x)); pos = pos.map((c, x) => lost.includes(x) ? -1 : c); coach(`${lost.map(nameOf).join(', ')} had only the lock to hold on to, and went back.`, 4); } }
+  else { const q = local($('pads').querySelector(`[data-fruit="${f}"]`)); locks.delete(f); loose.add(f); Sound.undo(); buzz(8); $('fxFruit').insertAdjacentHTML('beforeend', PAD); const g = $('fxFruit').lastChild;
+    gsap.fromTo(g, { x: q.x - 27, y: q.y - 27, scale: q.w / 54, rotation: 0 }, { y: q.y + 34, rotation: 35, scale: q.w / 54 * 1.15, opacity: 0, duration: calm ? 0.01 : 0.5, ease: 'power1.in', onComplete: () => g.remove() }); coach(`${nameOf(f)} is free. Now you can drag it.`, 3); }
   refresh(); return true;
 }
 /* an earlier board, with the locked fruits where they are now; whatever no longer goes together with them stays in the tray */
 function keepLocked(to) {
-  const p = new Array(n).fill(-1); held().forEach(f => { p[f] = pos[f]; });
-  for (let more = true; more;) { more = false; for (let f = 0; f < n; f++) if (p[f] < 0 && to[f] >= 0 && E.canPlace(adj, p, f, to[f], mate, touch)) { p[f] = to[f]; more = true; } }
+  const p = new Array(n).fill(-1); [...lv.fixed, ...locks].forEach(f => { p[f] = pos[f]; });
+  to.forEach((c, f) => { if (c >= 0 && p[f] < 0 && !p.includes(c) && [f - 1, f + 1].every(g => g < 0 || g >= n || p[g] < 0 || adj[c].includes(p[g])) && (mate[f] < 0 || p[mate[f]] < 0 || touch[c].includes(p[mate[f]]))) p[f] = c; });
   return p;
 }
 function restartLocked() {
-  Sound.undo(); stopHand(); arm(false); for (let f = 0; f < n; f++) if (pos[f] >= 0 && !held().includes(f)) { sendHome(f); pos[f] = -1; }
+  Sound.undo(); stopHand(); arm(false); for (let f = 0; f < n; f++) if (pos[f] >= 0 && !lv.fixed.includes(f) && !locks.has(f)) { sendHome(f); pos[f] = -1; }
   history = []; combo = streak = 0; owed = null; selected = -1; hinted = null; refresh(); coach('Locked fruits stay, and your stars count on. For a clean start, open the locks first.', 5);
 }
 /* the lock is dragged like a fruit; a tap picks it up too, and the next fruit that is tapped gets it */
@@ -681,7 +683,7 @@ $('hint').onclick = () => {
     count.hints++; save.hints--; store(); gsap.fromTo('#hintLeft', { scale: 1.7 }, { scale: 1, duration: 0.6, ease: 'elastic.out(1.2,.4)', clearProps: 'transform' });
   }
   Sound.hint(); refresh();
-  if (hinted.wrong !== undefined) { pieces[hinted.wrong].classList.add('wrong'); coach(`${nameOf(hinted.wrong)} blocks the path here. ${locks.has(hinted.wrong) ? 'Open its lock and drag' : 'Drag'} it back to the tray.`); }
+  if (hinted.wrong !== undefined) { pieces[hinted.wrong].classList.add('wrong'); coach(`${nameOf(hinted.wrong)} blocks the path here. ${locks.has(hinted.wrong) ? 'Drag it once to open its lock, then drag' : 'Drag'} it back to the tray.`); }
   else { const t = tiles[hinted.c]; t.classList.add('hinted'); t.insertAdjacentHTML('beforeend', `<img class="ghost" src="${src(hinted.f)}" alt="">`); slots[hinted.f].classList.add('hinted'); const p = local(t); FX.sparkle(p.x, p.y, 12); coach(`${nameOf(hinted.f)} fits on the glowing tile.`); }
 };
 setInterval(() => { if (screen === 'game' && !busy && $('settings').hidden && !document.hidden) seconds++; }, 1000);
@@ -706,7 +708,7 @@ addEventListener('pointermove', e => {
   if (!drag.on) {
     if (Math.hypot(dx, dy) < 7 || drag.f < 0) return;
     if (drag.locked) { gsap.fromTo(pieces[drag.f], { rotation: -8 }, { rotation: 0, duration: 0.5, ease: 'elastic.out(2,.25)' }); coach('Fruits on gold tiles are clues. They stay in place.', 3); drag = null; return; }
-    if (drag.board && locks.has(drag.f)) { stuck(drag.f); drag = null; return; }
+    if (drag.board && locks.has(drag.f)) { const f = drag.f; drag = null; toggleLock(f); return; }      // the first drag only takes the lock off
     drag.on = true; stopHand(); untie(); selected = -1; refresh();
     const el = drag.board ? pieces[drag.f] : slots[drag.f].querySelector('.full'), r = local(el), w = W1 * 0.82; drag.el = el; el.style.visibility = 'hidden';
     const g = new Image(); g.src = src(drag.f); g.alt = ''; g.style.width = w + 'px'; $('fxFruit').append(g); drag.g = g; drag.w = w;
