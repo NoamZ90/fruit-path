@@ -662,20 +662,23 @@ function praise(group) {
 function unshout() { clearTimeout(shoutTimer); gsap.killTweensOf('#shout'); $('shout').style.visibility = 'hidden'; }
 
 /* Announcer in play. He only praises fruits that stand on their right tiles, so his voice would tell the player what is right. That is why he speaks up
-   in one level out of four to six, once, and nobody knows in which. The end of a level is always celebrated. */
+   in one level out of four to six, once, and nobody knows in which. The end of a level is always celebrated.
+   GUIDED levels are the exception: so hard that he is there to tell the player that it is going well, every time they are played and all the way through. */
+const GUIDED = [141];
 const CHEER = 'fruitpath.cheer', cheerIn = () => { try { const v = localStorage.getItem(CHEER); return v === null ? 3 : +v || 0; } catch (e) { return 1; } }, setCheer = v => { try { localStorage.setItem(CHEER, v); } catch (e) { /* storage blocked: he stays quiet */ } };
 function cheer(f) {
   lastDrop = f; backing = false;
   if (pos[f] !== lv.solution[f]) { streak = 0; owed = null; return; }
-  streak++; if (cheerIn() > 0 || pos.filter(c => c < 0).length < 2) return;                     // the finish is about to speak for itself
+  streak++; const guided = GUIDED.includes(L); if (!guided && cheerIn() > 0 || pos.filter(c => c < 0).length < 2) return;                     // the finish is about to speak for itself
   const a = lv.fixed.filter(x => x < f).pop(), b = lv.fixed.find(x => x > f);   // did this fruit close a long gap between two clues?
   if (a !== undefined && b !== undefined && b - a > 3 && pos.slice(a, b + 1).every((c, i) => c === lv.solution[a + i])) { if (praise('section')) return cheered(); }
+  else if (guided) { if (streak % 3 === 2) owed = streak < 4 ? 'good' : streak < 7 ? 'great' : 'wow'; }
   else if (streak === 3) owed = 'good';
   else if (streak === 6) owed = 'great';
   else if (streak >= 10 && streak % 4 === 2) owed = 'wow';
   if (owed && praise(owed)) { owed = null; cheered(); }      // still talking? the praise waits for the next right move
 }
-const cheered = () => setCheer(4 + Math.floor(Math.random() * 3));       // the next time is four to six levels away
+const cheered = () => GUIDED.includes(L) || setCheer(4 + Math.floor(Math.random() * 3));       // the next time is four to six levels away
 function illegal(f, c, base) {
   combo = streak = 0; owed = null; Sound.error(); buzz([25, 40, 25]);
   const t = tiles[c]; t.classList.add('bad'); setTimeout(() => t.classList.remove('bad'), 480);
