@@ -307,9 +307,14 @@ const COACH = {
   155: 'Two islands, three portals.',
   175: 'The last level of Coral Reef!',
 };
+/* Every fruit that a message names stands in it as a small picture too, right before its name and on the same line with it. */
+const NAMED = new RegExp(`\\b(${FRUITS.map(f => f.name).sort((a, b) => b.length - a.length).join('|')})\\b`);
+const pictured = text => text.split(NAMED).map((s, i) => {
+  if (i % 2 === 0) return s; const w = document.createElement('span'), m = new Image(); w.className = 'named'; m.src = art(FRUITS.findIndex(f => f.name === s)); m.alt = ''; w.append(m, s); return w;
+});
 function coach(text, hold) {
   clearTimeout(coachTimer); const c = $('coach'); if (!text) { c.classList.add('off'); return; }
-  c.textContent = text; c.classList.remove('off'); gsap.fromTo(c, { scale: 0.9 }, { scale: 1, duration: 0.35, ease: 'back.out(3)' });
+  c.replaceChildren(...pictured(text)); c.classList.remove('off'); gsap.fromTo(c, { scale: 0.9 }, { scale: 1, duration: 0.35, ease: 'back.out(3)' });
   if (hold) coachTimer = setTimeout(() => c.classList.add('off'), hold * 1000);
 }
 /* ---------- unfinished boards ----------
@@ -794,7 +799,7 @@ async function win() {
   busy = true; coach(''); $('pads').innerHTML = ''; setCheer(Math.max(0, cheerIn() - 1)); const level = L; earned = E.stars({ ...count, seconds, tiles: n });
   const best = Purse.best(save, level), before = Purse.coins(save); save.stars[level] = Math.max(save.stars[level] || 0, earned); save.paid[level] = Math.max(best, earned);   // only stars above the best ever pay
   const gain = Purse.coins(save) - before, first = save.unlocked === level; if (first) save.unlocked = level + 1; store(); pendingHop = level;
-  await wait(0.25); const step = Math.min(0.07, 0.7 / n);                         // the fruits light up along the path in well under a second, however long it is
+  await wait(0.25); const step = Math.min(0.088, 0.875 / n);                         // the fruits light up along the path in under a second, however long it is
   for (let f = 0; f < n; f++) {
     if (!busy || L !== level || screen !== 'game') return;
     const p = local(pieces[f]); Sound.glow(f); FX.sparkle(p.x, p.y, 8, '#fff7b0', 50);
@@ -809,10 +814,10 @@ async function win() {
   $('winRow').innerHTML = pos.map((c, f) => `<img src="${src(f)}" alt="" style="width:${Math.min(16, 118 / n)}%">`).join('');
   openOverlay('done'); $('continue').focus({ preventScroll: true });
   if (!calm) gsap.fromTo('#winRow img', { y: 0 }, { y: -10, duration: 0.3, stagger: { each: 0.09, repeat: -1, repeatDelay: 1.4, yoyo: false }, ease: 'sine.inOut', yoyo: true, repeat: 1 });
-  await wait(0.18);
+  await wait(0.22);
   for (let i = 0; i < earned; i++) {
     if ($('done').hidden) return; const box = $('winStars').children[i]; if (!box) return; box.insertAdjacentHTML('beforeend', icon('star')); const s = box.lastChild;
-    gsap.fromTo(s, { scale: 3.2, rotation: -120, opacity: 0 }, { scale: 1, rotation: 0, opacity: 1, duration: 0.2, ease: 'power2.in' }); await wait(0.19);
+    gsap.fromTo(s, { scale: 3.2, rotation: -120, opacity: 0 }, { scale: 1, rotation: 0, opacity: 1, duration: 0.25, ease: 'power2.in' }); await wait(0.24);
     Sound.star(i); buzz(18); const p = local(box); FX.sparkle(p.x, p.y, 14, '#fff27a', 90); gsap.fromTo(box, { scale: 1.25 }, { scale: 1, duration: 0.5, ease: 'elastic.out(1.2,.4)' });
   }
   if (gain && !$('done').hidden) {
