@@ -216,13 +216,13 @@ function travel(w) {
 function whoosh(side, W, work) {
   const el = $('whoosh'), sheets = [...el.querySelectorAll('i')], word = el.querySelector('b'), crew = el.querySelector('.crew'), lines = el.querySelector('.lines'); el.hidden = false; el.dataset.side = side; word.textContent = W.name;
   crew.innerHTML = [0, 5, 14, 22, 10].map((f, k) => `<img src="${art(f)}" alt="" style="left:${[8, 26, 47, 66, 82][k]}%;top:${[24, 66, 14, 74, 30][k]}%;animation-delay:${-k * 0.17}s">`).join('');
-  Sound.whoosh(); buzz([14, 40, 10]); const far = 135 * side, q = { ease: 'power3.out', duration: calm ? 0.2 : 0.42 };
+  Sound.whoosh(); buzz([14, 40, 10]); const far = 135 * side, q = { ease: 'power3.out', duration: 0.24 };
   if (calm) { gsap.set([...sheets, crew, lines], { xPercent: 0 }); gsap.fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.2 }); }
-  else { gsap.set(el, { opacity: 1 }); gsap.fromTo(sheets, { xPercent: far }, { xPercent: 0, stagger: 0.07, ...q }); gsap.fromTo(crew, { xPercent: far * 1.3 }, { xPercent: 0, duration: 0.62, delay: 0.08, ease: 'power3.out' }); gsap.fromTo(lines, { xPercent: far * 1.8 }, { xPercent: -far * 0.8, duration: 0.95, ease: 'power1.out' }); gsap.fromTo(word, { xPercent: 90 * side, opacity: 0 }, { xPercent: 0, opacity: 1, duration: 0.5, delay: 0.16, ease: 'back.out(1.5)' }); }
-  return wait(calm ? 0.22 : 0.54).then(() => Promise.all([work(), wait(0.24)])).then(() => { Sound.sparkle();
+  else { gsap.set(el, { opacity: 1 }); gsap.fromTo(sheets, { xPercent: far }, { xPercent: 0, stagger: 0.035, ...q }); gsap.fromTo(crew, { xPercent: far * 1.3 }, { xPercent: 0, duration: 0.34, delay: 0.03, ease: 'power3.out' }); gsap.fromTo(lines, { xPercent: far * 1.8 }, { xPercent: -far * 0.8, duration: 0.55, ease: 'power1.out' }); gsap.fromTo(word, { xPercent: 90 * side, opacity: 0 }, { xPercent: 0, opacity: 1, duration: 0.26, delay: 0.06, ease: 'back.out(1.5)' }); }
+  return wait(calm ? 0.22 : 0.31).then(() => Promise.all([work(), wait(0.1)])).then(() => { Sound.sparkle();
     if (calm) return gsap.to(el, { opacity: 0, duration: 0.2 }).then(() => { el.hidden = true; });
-    gsap.to(word, { xPercent: -90 * side, opacity: 0, duration: 0.3, ease: 'power2.in' }); gsap.to(crew, { xPercent: -far * 1.3, duration: 0.5, ease: 'power2.in' });
-    return gsap.to(sheets.slice().reverse(), { xPercent: -far, duration: 0.46, stagger: 0.06, ease: 'power2.in' }).then(() => { el.hidden = true; }); });
+    gsap.to(word, { xPercent: -90 * side, opacity: 0, duration: 0.18, ease: 'power2.in' }); gsap.to(crew, { xPercent: -far * 1.3, duration: 0.28, ease: 'power2.in' });
+    return gsap.to(sheets.slice().reverse(), { xPercent: -far, duration: 0.26, stagger: 0.03, ease: 'power2.in' }).then(() => { el.hidden = true; }); });
 }
 function listWorlds() {
   $('worldList').innerHTML = WORLDS.map((W, w) => {
