@@ -14,10 +14,10 @@ for (const d of ['audio', 'css', 'fonts', 'img', 'js', 'vendor']) await cp(join(
 await cp(join(game, 'LICENSES.txt'), join(www, 'LICENSES.txt'));
 for (const f of ['icon-180.png', 'icon-192.png', 'icon-512.png']) await rm(join(www, 'img', f));
 
-const page = await readFile(join(game, 'index.html'), 'utf8'), files = [...page.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
+const page = await readFile(join(game, 'index.html'), 'utf8'), files = [...page.matchAll(/<script defer src="([^"]+)"><\/script>/g)].map(m => m[1]);
 if (files.length < 11) throw new Error('index.html: some of the game files are missing');
 await edit('index.html',
-  [/(?:<script src="[^"]+"><\/script>\s*)+/, '<script src="js/native.js"></script>\n', 'game scripts'],
+  [/<!-- defer:[^\n]*-->\n(?:<script defer src="[^"]+"><\/script>\s*)+/, '<script defer src="js/native.js"></script>\n', 'game scripts'],
   [/<link rel="manifest"[\s\S]*?<link rel="icon"[^>]*>\n/, '', 'web icons'],
   [/<meta name="apple-mobile-web-app-capable"[\s\S]*?black-translucent">\n/, '', 'home screen tags'],
   ["manifest-src 'self'; worker-src 'self'; ", '', 'service worker permission'],
