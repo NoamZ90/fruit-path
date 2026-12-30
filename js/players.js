@@ -49,7 +49,7 @@ const Players = (() => {
   function arrive(r) {                                                         // a player as the server has it, joined with this device's copy
     let p = list.find(x => x.id === r.id); const s = { stars: {}, unlocked: 1, hints: 3, ...r.save };
     if (!p) { p = { id: r.id, save: s, at: 0, dirty: false }; list.push(p); } const before = p.save, m = p.dirty ? merge(before, s, false) : s;
-    Object.assign(p, { name: r.name, fruit: r.fruit, save: m, at: Date.now(), mail: r.mail_ok }); cur = p.id; dirty = !!p.dirty; write(); cloud = true;
+    Object.assign(p, { name: r.name, fruit: r.fruit, save: m, at: Date.now(), mail: r.mail_ok, sure: r.mail_sure }); cur = p.id; dirty = !!p.dirty; write(); cloud = true;
     if (!same(m, s)) send(0); else mark(false); return !same(m, before);
   }
   async function sync() { if (!cur) return; try { if (arrive(await Online.pull())) onMerge(get(cur).save); onList(); } catch (e) { cloud = false; if (e.code === 'logged_out') ended(); onList(); } }
@@ -96,8 +96,11 @@ const Players = (() => {
       cur = null; write(); return true;
     },
     needsMail: () => !!(net && cloud && get(cur) && get(cur).mail === false),   // the server says there is no e-mail
-    async email(m, pass) { await Online.email(m, pass); const p = get(cur); if (p) { p.mail = !!m; write(); } },      // '' takes it back
+    async email(m, pass) { await Online.email(m, pass); const p = get(cur); if (p) { p.mail = !!m; p.sure = false; write(); } },      // '' takes it back
     hasMail: () => !!(get(cur) && get(cur).mail),
+    unsure: () => { const p = get(cur); return !!(net && p && p.mail && p.sure === false); },      // an e-mail that nobody has confirmed yet cannot be used to get back in
+    mailCheck: () => Online.mailCheck(),
+    async mailConfirm(code) { await Online.mailConfirm(code); const p = get(cur); if (p) { p.sure = true; write(); } },
     mailCode: name => Online.mailCode(name),
     recover: (name, code, pass) => Online.recover(name, code, pass),
     async protect(pass) { const p = get(cur); if (!p) return; p.lock = await lockOf(pass); p.at = Date.now(); write(); push(p, 0); },

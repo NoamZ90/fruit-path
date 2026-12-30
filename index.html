@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Fruit Path</title>
-<meta name="description" content="Fruit Path is a cozy puzzle game: place illustrated fruits on hexagon tiles so that they form one path in alphabetical order. 150 levels in six worlds, with stars, hints and fruit collections. Works offline.">
+<meta name="description" content="Fruit Path is a cozy puzzle game: place illustrated fruits on hexagon tiles so that they form one path in alphabetical order. 175 levels in seven worlds, with stars, hints and fruit collections. Works offline.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; media-src 'self'; connect-src 'self' https://rpavqalhezlftcnnymyl.supabase.co; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -16,6 +16,18 @@
 <link rel="apple-touch-icon" href="img/icon-180.png">
 <link rel="icon" href="img/icon-192.png">
 <link rel="stylesheet" href="css/game.css">
+<!-- defer: all of them are fetched at once and run in this order when the page is there. At the end of the page they came one after another. -->
+<script defer src="vendor/gsap.min.js"></script>
+<script defer src="js/engine.js"></script>
+<script defer src="js/levels.js"></script>
+<script defer src="js/worlds.js"></script>
+<script defer src="js/purse.js"></script>
+<script defer src="js/voice.js"></script>
+<script defer src="js/online.js"></script>
+<script defer src="js/players.js"></script>
+<script defer src="js/audio.js"></script>
+<script defer src="js/fx.js"></script>
+<script defer src="js/game.js"></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -32,6 +44,7 @@
     <symbol id="i-shop" viewBox="0 0 48 48"><path d="M8 21h32l-3.200 17.200a4 4 0 0 1-4 3.300H15.200a4 4 0 0 1-4-3.300z" fill="currentColor"/><path d="M14 21 20 8M34 21 28 8" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M5 21h38" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><path d="M18 28v7M24 28v7M30 28v7" stroke="var(--hole,#ffe1ea)" stroke-width="3.500" stroke-linecap="round"/></symbol>
     <symbol id="i-lock" viewBox="0 0 48 48"><path d="M15 22v-6a9 9 0 0 1 18 0v6" fill="none" stroke="#fff" stroke-width="5.5"/><rect x="9" y="20" width="30" height="22" rx="7" fill="#fff"/><circle cx="24" cy="29.500" r="3.600" fill="#6d5a96"/><path d="M24 31v5.500" stroke="#6d5a96" stroke-width="3.600" stroke-linecap="round"/></symbol>
     <symbol id="i-undo" viewBox="0 0 48 48"><path d="M18 9 8 19l10 10M10 19h17a11 11 0 0 1 0 22h-7" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-padlock" viewBox="0 0 48 48"><path d="M14.500 24v-8a9.500 9.500 0 0 1 19 0v8" fill="none" stroke="#7a4a12" stroke-width="9"/><path d="M14.500 24v-8a9.500 9.500 0 0 1 19 0v8" fill="none" stroke="#e9e6f2" stroke-width="4.600"/><rect x="7" y="20" width="34" height="25" rx="8" fill="#ffd257" stroke="#7a4a12" stroke-width="2.600"/><path d="M9.500 34v3a6 6 0 0 0 6 6h17a6 6 0 0 0 6-6v-3z" fill="#f3a93a"/><path d="M13 26q1-2.500 4-2.500h8" fill="none" stroke="#fff6cf" stroke-width="3" stroke-linecap="round"/><circle cx="24" cy="31" r="3.500" fill="#7a4a12"/><path d="M24 32v5.500" stroke="#7a4a12" stroke-width="3.400" stroke-linecap="round"/></symbol>
     <symbol id="i-restart" viewBox="0 0 48 48"><path d="M39 24a15 15 0 1 1-5-11.200M35 5v9h-9" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-bulb" viewBox="0 0 48 48"><path d="M24 5a14 14 0 0 0-8.500 25c1.800 1.400 2.500 2.800 2.500 5h12c0-2.200.7-3.600 2.500-5A14 14 0 0 0 24 5z" fill="currentColor"/><path d="M19 40h10M21.500 45h5" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></symbol>
     <symbol id="i-gear" viewBox="0 0 48 48"><path d="M24 8v32M8 24h32M12.700 12.700l22.600 22.600M35.300 12.700 12.700 35.300" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="24" cy="24" r="12.500" fill="currentColor"/><circle cx="24" cy="24" r="5.500" fill="var(--hole,#d8c8f7)"/></symbol>
@@ -74,14 +87,15 @@
     <div class="sky"></div>
     <header class="topbar">
       <button class="round lav" data-act="map" aria-label="Back to map"><svg><use href="#i-map"/></svg></button>
-      <div class="ribbon"><span id="levelName">Level 1</span></div>
+      <div class="ribbon"><span id="levelName">Level 1</span><small id="hardTag">Super hard</small></div>
       <button class="round lav" data-act="settings" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
     </header>
-    <div id="boardArea"><div id="board"></div><div id="shout" aria-hidden="true"></div></div>
+    <div id="boardArea"><div id="board"></div><div id="shout" aria-hidden="true"></div><div id="blaze" aria-hidden="true" hidden><img src="img/thorns.webp" alt="" loading="lazy"><b>SUPER<br>HARD</b></div></div>
     <p id="coach" role="status"></p>
     <div class="tools">
       <button class="btn lav" id="undo"><svg><use href="#i-undo"/></svg>Undo</button>
       <button class="btn honey" id="hint"><svg><use href="#i-bulb"/></svg>Hint<b class="badge" id="hintLeft">3</b></button>
+      <button class="btn lav" id="lock" hidden aria-pressed="false" aria-label="Lock. Drag it onto a fruit you are sure of, and Restart will leave that fruit in its place"><svg><use href="#i-padlock"/></svg><span><small><i>d</i><i>r</i><i>a</i><i>g</i><i></i><i>t</i><i>o</i></small>Lock fruit</span></button>
       <button class="btn coral" id="restart"><svg><use href="#i-restart"/></svg>Restart</button>
     </div>
     <div id="tray" aria-label="Fruit tray"></div>
@@ -100,6 +114,7 @@
       <label class="set toggle voiceRow" for="talk"><span>Announcer</span><input type="checkbox" id="talk"><i></i></label>
       <label class="set toggle" for="mute"><span>Mute everything</span><input type="checkbox" id="mute"><i></i></label>
       <label class="set toggle" for="vib"><span>Vibration</span><input type="checkbox" id="vib"><i></i></label>
+      <label class="set toggle" for="lockOn"><span>Fruit lock tool</span><input type="checkbox" id="lockOn"><i></i></label>
       <div class="shareRow"><claude-share></claude-share></div>
       <a class="link" href="privacy.html" target="_blank" rel="noopener">Privacy and contact</a>
       <button class="link" id="reset">Erase progress</button>
@@ -114,6 +129,8 @@
       <button class="btn big sage" id="howGo">Show me</button>
     </div>
   </div>
+
+  <div id="whoosh" aria-hidden="true" hidden><i></i><i></i><i></i><div class="lines"><s></s><s></s><s></s><s></s></div><div class="crew"></div><b></b></div>
 
   <div id="done" class="overlay" role="dialog" aria-modal="true" aria-label="Level complete" hidden>
     <div class="panel win">
@@ -153,7 +170,7 @@
     <div class="panel">
       <h2 id="playersTitle">New player</h2>
       <button class="round coral x" data-act="closePlayers" aria-label="Close"><svg><use href="#i-close"/></svg></button>
-      <div id="playerMe"><div class="wcard here"><img alt=""><div><b dir="auto"></b><span></span></div></div><button class="btn lav wide" id="logOut">Log out</button><button class="link" id="changeMail">Change e-mail</button><a class="link" href="privacy.html" target="_blank" rel="noopener">Privacy</a><button class="link" id="dropMe">Delete this player</button></div>
+      <div id="playerMe"><div class="wcard here"><img alt=""><div><b dir="auto"></b><span></span></div></div><button class="btn lav wide" id="logOut">Log out</button><button class="btn honey wide" id="checkMail">Confirm your e-mail</button><button class="link" id="changeMail">Change e-mail</button><a class="link" href="privacy.html" target="_blank" rel="noopener">Privacy</a><button class="link" id="dropMe">Delete this player</button></div>
       <div id="joinCard"><p id="joinText"></p><button class="btn sage wide" id="joinYes"></button><button class="link" id="joinNo">No, keep them apart</button></div>
       <div id="codeCard"><p>This code gets you back in if you forget your password. Take a screenshot or write it down.</p><output id="codeText"></output><button class="btn honey wide" id="copyCode">Copy code</button><button class="btn sage wide" id="codeDone">I saved it</button></div>
       <form id="playerForm">
@@ -161,7 +178,7 @@
         <input id="playerName" name="username" type="text" maxlength="14" dir="auto" autocomplete="username" autocapitalize="none" spellcheck="false" enterkeyhint="next"></div>
         <div id="mailRow"><label for="playerMail">E-mail <small>(optional)</small></label>
         <input id="playerMail" name="email" type="email" inputmode="email" maxlength="254" dir="ltr" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="name@example.com"></div>
-        <div id="codeRow"><label for="playerCode">Code <small>(from the e-mail, or your recovery code)</small></label>
+        <div id="codeRow"><label for="playerCode" id="codeLabel">Code <small>(from the e-mail, or your recovery code)</small></label>
         <input id="playerCode" type="text" maxlength="24" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false">
         <button class="btn honey wide" type="button" id="mailCode">E-mail me a code</button><p id="mailNote" role="status"></p></div>
         <label for="playerPass" id="passLabel">Password</label>
@@ -198,16 +215,5 @@
 </div>
 <div id="upright" role="status"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="14" y="4" width="20" height="40" rx="5" fill="#fff" stroke="#4a1f7a" stroke-width="3"/><path d="M21 38h6" stroke="#4a1f7a" stroke-width="3" stroke-linecap="round"/></svg><b>Turn your phone upright</b><span>The board needs a tall screen.</span></div>
 <label class="haptic" aria-hidden="true"><input type="checkbox" id="haptic" tabindex="-1"></label>
-<script src="vendor/gsap.min.js"></script>
-<script src="js/engine.js"></script>
-<script src="js/levels.js"></script>
-<script src="js/worlds.js"></script>
-<script src="js/purse.js"></script>
-<script src="js/voice.js"></script>
-<script src="js/online.js"></script>
-<script src="js/players.js"></script>
-<script src="js/audio.js"></script>
-<script src="js/fx.js"></script>
-<script src="js/game.js"></script>
 </body>
 </html>

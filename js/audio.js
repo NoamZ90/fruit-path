@@ -2,7 +2,7 @@
 const Sound = (() => {
   let ctx, sfx, music, duck, voice, lines = null, speaking = null, playing = null, wanted = 'garden';
   const vol = { music: 0.5, sfx: 0.8, voice: 0.9, talk: true, mute: false };
-  const LENGTH = { garden: 48 * 4 * 60 / 114, lagoon: 40 * 4 * 60 / 106, frost: 40 * 4 * 60 / 98, harvest: 48 * 4 * 60 / 116, moonlit: 32 * 4 * 60 / 84, cloud: 40 * 4 * 60 / 108 }, PAD = 0.25; // each file has a quarter second of overlap at both ends
+  const LENGTH = { garden: 48 * 4 * 60 / 114, lagoon: 40 * 4 * 60 / 106, frost: 40 * 4 * 60 / 98, harvest: 48 * 4 * 60 / 116, moonlit: 32 * 4 * 60 / 84, cloud: 40 * 4 * 60 / 108, coral: 40 * 4 * 60 / 92 }, PAD = 0.25; // each file has a quarter second of overlap at both ends
   const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24]; // major pentatonic, for rising combos
 
   /* iPhone: page sound counts as a ringtone, so the silent switch (or another app's sound) can mute all of it.
@@ -136,6 +136,9 @@ const Sound = (() => {
       [0, 4, 7, 12, 16].forEach(n => tone(note(n), note(n), 1.1, 0.085, { type: 'triangle', at: 0.48, attack: 0.02 }));
     },
     star(i) { bell(note([7, 12, 16][i]), 0, 0.22, 0.8); noise(0.25, 0.05, 5000, 9000, { q: 2, attack: 0.02 }); tone(note([7, 12, 16][i]) / 2, note([7, 12, 16][i]), 0.1, 0.24); },
+    whoosh() { noise(0.42, 0.34, 260, 3400, { q: 0.7, attack: 0.15 }); noise(0.4, 0.2, 3600, 420, { q: 0.8, at: 0.24, attack: 0.07 }); tone(180, 620, 0.3, 0.07, { attack: 0.1 }); },
+    portal() { noise(0.3, 0.07, 600, 5200); [0, 7, 12, 19, 24].forEach((n, i) => bell(note(n), i * 0.055, 0.07, 0.45)); },
+    blaze() { noise(0.7, 0.22, 300, 2600, { q: 0.8, attack: 0.12 }); [-12, -5, 0, 3].forEach((n, i) => tone(note(n, 261.6), note(n, 261.6), 0.5, 0.13, { type: 'triangle', at: 0.16 + i * 0.07 })); },
     link() { noise(0.05, 0.1, 2500, 7000); noise(0.05, 0.08, 3000, 8000, { at: 0.09 }); [12, 19, 24].forEach((n, i) => bell(note(n), 0.08 + i * 0.06, 0.08, 0.5)); },
     sparkle() { [12, 16, 19, 24, 28, 31, 36].forEach((n, i) => bell(note(n), i * 0.055, 0.075, 0.6)); noise(0.7, 0.045, 5200, 11000, { q: 1.5, attack: 0.15 }); },
     coin(i = 0) { const f = note(step(i) + 12, 659.25); tone(f, f, 0.07, 0.13, { type: 'square' }); tone(f * 1.335, f * 1.335, 0.34, 0.12, { type: 'square', at: 0.07 }); bell(f * 2, 0.07, 0.05, 0.4); },
