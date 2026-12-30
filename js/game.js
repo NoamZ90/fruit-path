@@ -155,9 +155,10 @@ function warmUp() { if (screen !== 'menu') return; warm = [...WORLDS[world].art,
 const liveArt = (w, name) => `img/map${w + 1}-${name}.webp`, liveFiles = w => WORLDS[w].live.map(p => liveArt(w, p[0]));
 function liveParts(w, box) {
   const W = WORLDS[w], pic = n => `<img src="${liveArt(w, n)}" alt="" decoding="async">`;
-  return W.glow.map(([x, y, s], i) => `<i class="live light" style="${box(x - s / 2, y - s / 2, s, s)};--t:${-i * 0.9}s"></i>`).join('') + W.live.map(([n, how, x, y, a, b], i) => `<div class="live ${how}" style="${box(x, y, a, b)};--t:${-i * 1.7}s${how === 'wheel' ? `;font-size:${app.clientWidth * W.zoom / 960 * 18.5}px` : ''}">${how !== 'wheel' ? pic(n)
+  return W.glow.map(([x, y, s], i) => `<i class="live light" style="${box(x - s / 2, y - s / 2, s, s)};--t:${-i * 0.9}s"></i>`).join('') + W.live.map(([n, how, x, y, a, b], i) => `<div class="live ${how}" style="${box(x, y, a, b)};--t:${-i * 1.7}s${how === 'wheel' ? `;font-size:${app.clientWidth * W.zoom / 960 * 18.5}px` : ''}">${how.startsWith('swim') ? `<div class="lane">${pic(n)}</div>` : how !== 'wheel' ? pic(n)
     /* seen from the side: two wheels, squeezed, one behind the other, and the boards between them, which stay level while they go round */
     : `<div class="rim back">${pic('wheelback')}</div><div class="rim"><div class="boards">${[...Array(8)].map((_, k) => `<i style="transform:rotate(${k * 45}deg) translateX(5.2em) rotate(${-k * 45}deg)"><b></b></i>`).join('')}</div></div><div class="rim">${pic(n)}</div>`}</div>`).join('')
+    + (W.bubbles || []).map(([x, y], i) => `<div class="live bubbles" style="${box(x - 30, y - 330, 60, 330)};--t:${-i * 1.3}s">${'<i></i>'.repeat(4)}</div>`).join('')
     + (W.live.some(p => p[1] === 'wheel') ? `<div class="live splash" style="${box(230, 1050, 110, 60)}">${'<i></i>'.repeat(5)}</div>` : '');
 }
 function buildMap() {
@@ -180,7 +181,7 @@ function buildMap() {
   h += `<div class="gate" style="${pc(...W.exit)}">${ready ? `<button class="btn sage" data-world="${w + 1}">${nx.name}</button>` : `<div class="sign">${nx ? nx.name : W.name}<small>${done ? nx ? 'Growing soon' : 'You did it all!' : `Finish level ${lastOf(w)}`}</small></div>`}</div>`;
   h += `<div class="gate" style="${pc(...W.entry)}">${w ? `<button class="btn lav" data-world="${w - 1}">${WORLDS[w - 1].name}</button>` : `<div class="sign">${W.name}<small>Levels ${firstOf(w)}–${lastOf(w)}</small></div>`}</div>`;
   const wing = c => `<div class="fly"><svg viewBox="0 0 40 32"><g class="w"><path d="M20 16C10-2 0 2 2 11s12 9 18 5zM20 16c-10 0-15 6-12 11s10 1 12-11zM20 16C30-2 40 2 38 11s-12 9-18 5zM20 16c10 0 15 6 12 11s-10 1-12-11z" fill="${c}" stroke="#6b5590" stroke-width="2"/></g><path d="M20 8v17" stroke="#6b5590" stroke-width="3.500" stroke-linecap="round"/></svg></div>`;
-  h += ['#ffe9a0', '#ffc2dc'].map(wing).join('') + `<div id="marker"><img src="${art(LEVELS[cur - 1].cells.length - 1)}" alt=""></div>`;
+  h += (W.bubbles ? [] : ['#ffe9a0', '#ffc2dc']).map(wing).join('') + `<div id="marker"><img src="${art(LEVELS[cur - 1].cells.length - 1)}" alt=""></div>`;
   el.innerHTML = h;
   if (!calm) el.querySelectorAll('.fly').forEach((b, i) => {
     /* from flower to flower. One order per flight, which the browser carries out by itself: moved by script, these two took more of a phone's time than the whole rest of the map */
@@ -283,6 +284,8 @@ const COACH = {
   139: 'A second portal! Purple leads to purple, orange leads to orange.',
   142: 'Two portals on one board. Which one comes first?',
   150: 'Three portals and two pairs. The last level of Cloud Kingdom!',
+  155: 'Two islands, three portals.',
+  175: 'The last level of Coral Reef!',
 };
 function coach(text, hold) {
   clearTimeout(coachTimer); const c = $('coach'); if (!text) { c.classList.add('off'); return; }

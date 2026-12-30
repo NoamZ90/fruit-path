@@ -26,10 +26,11 @@
   const portalOf = (portals = [], a, b) => portals.findIndex(([[x], [y]]) => (x === a && y === b) || (x === b && y === a));
 
   /* Linked Fruits: how many pairs a level has. Every level from 101 on has at least one, except 126 and 127, where only the portals are new.
-     Levels 126-150 follow a plan of their own: [linked pairs, portals]. */
+     Levels 126-175 follow a plan of their own: [linked pairs, portals]. */
   const LINKS_FROM = 101;
   const PORTALS_FROM = 126, PLAN = { 126: [0, 1], 127: [0, 1], 128: [1, 1], 129: [1, 1], 130: [1, 1], 131: [1, 1], 132: [1, 1], 133: [1, 1], 134: [1, 1], 135: [1, 1], 136: [1, 1], 137: [2, 1], 138: [2, 1],
-    139: [1, 2], 140: [1, 2], 141: [2, 1], 142: [1, 2], 143: [2, 2], 144: [2, 2], 145: [1, 2], 146: [2, 2], 147: [2, 2], 148: [2, 2], 149: [2, 2], 150: [2, 3] };
+    139: [1, 2], 140: [1, 2], 141: [2, 1], 142: [1, 2], 143: [2, 2], 144: [2, 2], 145: [1, 2], 146: [2, 2], 147: [2, 2], 148: [2, 2], 149: [2, 2], 150: [2, 3],
+    151: [3, 2], 152: [2, 3], 153: [2, 2], 154: [3, 3], 155: [3, 3], 156: [2, 3], 157: [3, 1], 158: [2, 3], 159: [3, 2], 160: [2, 2], 161: [3, 1], 162: [2, 2], 163: [2, 2], 164: [3, 2], 165: [3, 2], 166: [3, 3], 167: [2, 3], 168: [3, 3], 169: [3, 1], 170: [3, 3], 171: [2, 3], 172: [2, 3], 173: [3, 2], 174: [2, 2], 175: [2, 3] };
   const portalCount = l => PLAN[l] ? PLAN[l][1] : 0;
   const linkCount = l => PLAN[l] ? PLAN[l][0] : l < LINKS_FROM ? 0 : l <= 120 ? 1 : l < PORTALS_FROM ? 1 + (l % 2 === 0) : Math.min(6, 3 + Math.floor((l - 151) / 25));
   /* fruit -> its partner, or -1 */
