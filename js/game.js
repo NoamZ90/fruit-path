@@ -292,7 +292,7 @@ const COACH = {
   75: 'The last level of Frosty Orchard. Finish it to open the next world!',
   76: 'Welcome to the Golden Harvest.',
   100: 'Level 100, the last level of Golden Harvest. Finish it to open the next world!',
-  104: 'Fewer clues from here on. The linked fruits tell you the rest.',
+  104: 'The linked fruits are clues too. Look at them first.',
   122: 'Two pairs at once! Each colour is a pair of its own.',
   125: 'The last level of Moonlit Grove. Finish it to open the next world!',
   126: 'Welcome to the Cloud Kingdom. Here the path can jump.',
@@ -329,8 +329,19 @@ function keepBoard() {
   if (on && pos.includes(-1)) mine.push({ l: L, sign: signOf(lv), pos, wrong: count.wrong, hints: count.hints, backing, seconds, hinted, locks: [...locks], history: history.slice(-15) });
   all[whose()] = mine.slice(-60); if (!mine.length) delete all[whose()]; keepBoards(all);
 }
+/* A level that was made easier has clues that it did not have when this board was begun. They take their places; whatever stood there, or no longer fits beside them, goes back
+   to the tray, and all other fruits, the count of wrong turns and the time stay as they were. */
+function begunBefore(d) {
+  const { way } = E.maps(d), old = d.fixed.filter(f => !d.more.includes(f));
+  const fresh = p => { if (!Array.isArray(p) || p.length !== d.cells.length) return p; const q = p.slice();
+    d.more.forEach(f => { const c = d.solution[f], on = q.indexOf(c); if (on >= 0) q[on] = -1; q[f] = c; });
+    for (let f = 1; f < q.length; f++) if (q[f - 1] >= 0 && q[f] >= 0 && way[q[f]] && !way[q[f]].includes(q[f - 1])) q[d.fixed.includes(f) ? f - 1 : f] = -1;
+    E.unsupported(q, d.fixed).forEach(f => { q[f] = -1; }); return q; };
+  return { sign: signOf({ ...d, fixed: old }), fresh };
+}
 function keptBoard(l, d) {
-  const k = (boards()[whose()] || []).find(x => x.l === l), good = p => Array.isArray(p) && p.length === d.cells.length && p.every(c => Number.isInteger(c) && c >= -1 && c < p.length) && d.fixed.every(f => p[f] === d.solution[f]) && new Set(p.filter(c => c >= 0)).size === p.filter(c => c >= 0).length;
+  let k = (boards()[whose()] || []).find(x => x.l === l); if (k && d.more) { const b = begunBefore(d); if (k.sign === b.sign) k = { ...k, sign: signOf(d), pos: b.fresh(k.pos), history: (k.history || []).map(b.fresh), hinted: null }; }
+  const good = p => Array.isArray(p) && p.length === d.cells.length && p.every(c => Number.isInteger(c) && c >= -1 && c < p.length) && d.fixed.every(f => p[f] === d.solution[f]) && new Set(p.filter(c => c >= 0)).size === p.filter(c => c >= 0).length;
   return k && k.sign === signOf(d) && good(k.pos) && k.pos.includes(-1) ? { ...k, history: (k.history || []).filter(good), locks: (Array.isArray(k.locks) ? k.locks : []).filter(f => k.pos[f] >= 0 && !d.fixed.includes(f)) } : null;
 }
 function startLevel(l) {
