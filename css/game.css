@@ -252,6 +252,12 @@ button.ribbon{height:50px;font-size:18px;align-content:center;gap:2px}button.rib
 @media(prefers-reduced-motion:reduce){.piece.look .abc,.slot.next .full{animation:none}}
 @media(max-height:640px),(max-width:345px){#howto .panel{padding:18px 18px 16px}#howto h2{font-size:25px;margin-bottom:9px}#howDemo{max-width:240px;margin-bottom:10px}#howSteps{gap:7px;margin-bottom:12px}#howSteps li{font-size:15.5px;line-height:1.27}}
 
+/* "Letters on fruits": at the top right of every fruit, on the board and in the tray. The tag of a linked pair makes room: only its number, or the tick of a finished pair. */
+#app:not(.letters) .abc{display:none}
+.always .abc,.always #howDemo .abc{left:auto;right:-7%}.always .slot .abc{left:auto;right:-3px;top:-4px;font-size:13px}
+.always .eight .slot .abc{font-size:clamp(10px,3.100vw,12.5px);right:-2px;top:-3px}
+.always #tray.eight,.always #tray.seven{row-gap:6px}.always .slot .tag2{left:3px;padding:0 .45em}.always .slot .tag2 img.two,.always .slot .tag2.done u{display:none}
+@media(max-height:640px){#settings .set{padding-top:0;padding-bottom:0;margin-top:0;margin-bottom:0;min-height:44px}#settings .toggle i{transform:scale(.86);transform-origin:right}#settings .panel{padding-top:14px;padding-bottom:12px}#settings h2{margin-bottom:2px}#settings .link{margin-top:0;margin-bottom:0}}
 /* Linked Fruits. --k is the colour of the pair */
 .tag2{position:absolute;z-index:4;height:1.5em;padding:0 .42em 0 .22em;border-radius:.75em;display:flex;align-items:center;gap:.12em;background:linear-gradient(#ffffffb0,#fff0 60%),var(--k);color:var(--d);font:400 1em/1 Titan,sans-serif;box-shadow:0 0 0 .13em #fff,0 .18em .3em #3a245a40;pointer-events:none}.tag2 svg{width:1em;height:1em;flex:none}.tag2 img.two,.slot .tag2 img.two,.mark em .tag2 img.two,.tied .tag2 img.two{position:static;width:2.05em;height:.92em;margin:0 .1em 0 0;opacity:1;filter:none;transform:none;flex:none}.tag2 u{text-decoration:none;font-size:1.12em}
 /* in the tray: both fruits of a pair stand in the same frame */
