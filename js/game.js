@@ -140,8 +140,10 @@ function watchMoving() {
   $('mapWorld').querySelectorAll('.deco,.fall,.portal,.glint,.node.now').forEach(el => moving.observe(el));
 }
 /* While the player looks at a map, the pictures of the next world are fetched quietly, so that it opens at once. */
-let ahead = 0;
+let ahead = 0, rush = null;
 function fetchAhead() {
+  /* the small sceneries of the rush between worlds, kept ready from the first map on */
+  if (!rush) { rush = []; setTimeout(() => { const near = w => Math.abs(w - world); rush = WORLDS.map((_, w) => w).filter(worldBuilt).sort((a, b) => near(a) - near(b)).map(w => { const i = new Image(); i.src = rushArt(w); i.decode().catch(() => {}); return i; }); }, 400); }
   clearTimeout(ahead); const nx = world + 1; if (!worldBuilt(nx) || !('serviceWorker' in navigator && navigator.serviceWorker.controller)) return;
   ahead = setTimeout(() => { if (screen === 'map') [...WORLDS[nx].art, WORLDS[nx].scene].forEach(u => fetch(u, { priority: 'low' }).catch(() => {})); }, 5000);
 }
@@ -207,14 +209,15 @@ function travel(w) {
   if (screen !== 'map') { world = w; show('map'); return true; }
   if (trip) { trip.w = w; return true; }                                  // tapped again on the way: that is where it goes
   trip = { w }; const side = w > world ? 1 : -1; still(true);
-  const arrive = () => { if (screen !== 'map') return Promise.resolve(); const to = trip.w; world = to; buildMap(); still(true); return whenDrawn(1.5).then(() => trip.w !== to ? arrive() : undefined); };
-  whoosh(side, WORLDS[w], arrive).then(() => { trip = null; still(false); });
+  const arrive = () => { if (screen !== 'map') return Promise.resolve(); const to = trip.w; if (+$('whoosh').dataset.w !== to) dress(to); world = to; buildMap(); still(true); return whenDrawn(1.5).then(() => trip.w !== to ? arrive() : undefined); };
+  whoosh(side, w, arrive).then(() => { trip = null; still(false); });
   return true;
 }
-/* The way between two worlds: pastel sheets rush over the screen with some fruits in their wind, the next map is made ready behind them, and they rush on.
+/* The way between two worlds: sheets in the colours of the world ahead, the last one its own scenery, rush over the screen with some fruits in their wind, the next map is made ready behind them, and they rush on.
    Whatever a phone needs for a new map happens while everything is covered, so it is never seen to stop. */
-function whoosh(side, W, work) {
-  const el = $('whoosh'), sheets = [...el.querySelectorAll('i')], word = el.querySelector('b'), crew = el.querySelector('.crew'), lines = el.querySelector('.lines'); el.hidden = false; el.dataset.side = side; word.textContent = W.name;
+const rushArt = w => `img/rush${w}.webp`, dress = w => { const el = $('whoosh'); el.dataset.w = w; el.querySelector('b').textContent = WORLDS[w].name; el.querySelector('i:nth-child(3)').style.backgroundImage = `url(${rushArt(w)})`; };
+function whoosh(side, w, work) {
+  const el = $('whoosh'), sheets = [...el.querySelectorAll('i')], word = el.querySelector('b'), crew = el.querySelector('.crew'), lines = el.querySelector('.lines'); el.hidden = false; el.dataset.side = side; dress(w);
   crew.innerHTML = [0, 5, 14, 22, 10].map((f, k) => `<img src="${art(f)}" alt="" style="left:${[8, 26, 47, 66, 82][k]}%;top:${[24, 66, 14, 74, 30][k]}%;animation-delay:${-k * 0.17}s">`).join('');
   Sound.whoosh(); buzz([14, 40, 10]); const far = 135 * side, q = { ease: 'power3.out', duration: 0.24 };
   if (calm) { gsap.set([...sheets, crew, lines], { xPercent: 0 }); gsap.fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.2 }); }
@@ -296,7 +299,13 @@ function startLevel(l) {
   L = l; lv = def; n = def.cells.length; world = worldOf(l); setMood(world); ({ way: adj, touch } = E.maps(def)); mate = E.partners(n, def.links); $('levelName').textContent = 'Level ' + l; $('game').classList.toggle('hard', SUPER_HARD.includes(l)); $('blaze').hidden = true;
   Sound.hush(); unshout(); const kept = keptBoard(l, def); back = !!kept; count = { hints: kept ? kept.hints || 0 : 0, wrong: kept ? kept.wrong || 0 : 0 }; backing = !!(kept && kept.backing); seconds = kept ? kept.seconds || 0 : 0; $('game').hidden = false;
   resetBoard(kept); show('game', () => { layout(); enter(); });
-  layout();
+  layout(); comeIn();
+}
+/* a level comes in as one: tiles, gates, fruits and the tray together, while the screen fades in */
+function comeIn() {
+  if (calm) return;
+  gsap.fromTo('#board', { scale: 0.82 }, { scale: 1, duration: 0.42, ease: 'back.out(1.5)', overwrite: true, clearProps: 'transform' });
+  gsap.fromTo('#tray', { y: 36 }, { y: 0, duration: 0.42, ease: 'back.out(1.3)', overwrite: true, clearProps: 'transform' });
 }
 let back = false;                                                         // this level was left half-way and is open again
 function resetBoard(kept) {
@@ -345,10 +354,6 @@ function refresh() {
   $('undo').disabled = !history.length; showHints(); drawPath(); drawLinks(); light(); keepBoard();
 }
 function enter() {
-  const all = [...tiles, ...pieces.filter(Boolean)];
-  gsap.from(tiles, { scale: 0, duration: 0.45, stagger: 0.03, ease: 'back.out(1.8)', clearProps: 'transform' });
-  gsap.from(pieces.filter(Boolean), { scale: 0, y: -40, duration: 0.5, delay: 0.3, stagger: 0.07, ease: 'back.out(2)', clearProps: 'transform' });
-  gsap.from(slots, { y: 60, autoAlpha: 0, duration: 0.4, stagger: 0.03, ease: 'back.out(1.6)', clearProps: 'transform,opacity,visibility' });
   if (!back && SUPER_HARD.includes(L)) blaze();
   if (back) { coach('Your fruits are where you left them.', 4); learn(1200); }
   else if (HOW[L]) { coach(''); setTimeout(() => { if (screen === 'game' && HOW[L] && $('howto').hidden) explain(); }, 700); } else { coach(tip(L), 9); if (lv.links.length) setTimeout(showPairs, 1500); }
