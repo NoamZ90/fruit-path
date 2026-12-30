@@ -56,8 +56,8 @@ button.ribbon{height:50px;font-size:18px;align-content:center;gap:2px}button.rib
 
 /* menu */
 #menu{align-items:center;justify-content:space-between;padding:calc(var(--top) + 5vh) 16px calc(var(--bot) + 30px)}
-#logo{position:relative;width:min(92%,430px);z-index:2}#logo svg{width:100%;height:auto;display:block;overflow:visible}
-#menuFruits{position:absolute;inset:0;overflow:hidden}#menuFruits span{position:absolute}#menuFruits img{display:block;width:100%;will-change:transform}#logo svg{will-change:transform}
+#logo{position:relative;width:min(92%,430px);z-index:2}#logo span{display:block;position:relative;aspect-ratio:430/314;will-change:transform}#logo img{position:absolute;left:3.578%;top:10.044%;width:93.290%}
+#menuFruits{position:absolute;inset:0;overflow:hidden}#menuFruits span{position:absolute}#menuFruits img{display:block;width:100%;will-change:transform}
 .menuBottom{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:24px}.menuBottom .row{display:flex;gap:18px}.menuBottom .round{width:58px;height:58px}.menuBottom .round svg{width:33px;height:33px}
 .cross{display:none}
 .muted .wave{display:none}.muted .cross{display:block}

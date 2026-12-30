@@ -42,7 +42,7 @@ const Sound = (() => {
       music.gain.value = 0; apply();
     }
     if (ctx.state !== 'running') ctx.resume().catch(() => {});
-    loadTrack(); loadVoice();
+    loadTrack(); setTimeout(loadVoice, 1200);                                    // unpacking both at once is felt on the first touch
   }
   /* Loads the wanted track, then fades from the old one. Only one decoded track is kept in memory. */
   /* The files hold next to nothing above 16 kHz, so decoding at 32 kHz sounds the same and takes a third less memory. */
