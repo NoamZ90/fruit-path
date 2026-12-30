@@ -69,28 +69,15 @@ const closeOverlay = id => gsap.to($(id), { autoAlpha: 0, duration: 0.18, clearP
 /* endless motion of the start screen, up by `y` and round by `turn` and back; it rests while another screen is shown. The browser carries it out by itself, without script. */
 const idles = [], idle = (el, y, turn, sec) => { const a = el.animate([{ transform: 'translateY(0) rotate(0deg)' }, { transform: `translateY(${y}px) rotate(${turn}deg)` }], { duration: sec * 1000, direction: 'alternate', iterations: Infinity, easing: 'cubic-bezier(.37,0,.63,1)' }); idles.push(a); if (screen !== 'menu') a.pause(); };
 
-/* ---------- logo ---------- */
-function drawLogo() {
-  const c = document.createElement('canvas').getContext('2d'); c.font = '120px Titan';
-  const line = (word, size, y, cols, tilt) => {
-    const k = size / 120, adv = [...word].map(l => c.measureText(l).width * k * 0.985), W = adv.reduce((a, b) => a + b, 0); let x = 215 - W / 2, out = ['', '', ''];
-    [...word].forEach((l, i) => {
-      const cx = x + adv[i] / 2, off = (cx - 215) / 215, t = `transform="rotate(${tilt[i]} ${cx} ${y - size * 0.35}) translate(0 ${(off * off * 22).toFixed(1)})"`, base = `x="${cx}" y="${y}" font-size="${size}" text-anchor="middle" font-family="Titan"`;
-      const id = 'c' + word + i;
-      out[0] += `<text ${base} ${t} stroke="#5b3f8f" stroke-width="30" stroke-linejoin="round" fill="#5b3f8f">${l}</text><text ${base} ${t} dy="9" stroke="#432c70" stroke-width="28" stroke-linejoin="round" fill="#432c70">${l}</text>`;
-      out[1] += `<text ${base} ${t} stroke="#fff" stroke-width="9" stroke-linejoin="round" fill="#fff">${l}</text>`;
-      out[2] += `<g ${t}><clipPath id="${id}"><text ${base}>${l}</text></clipPath><text ${base} fill="url(#${cols})">${l}</text><g clip-path="url(#${id})"><ellipse cx="${cx}" cy="${y - size * 0.66}" rx="${adv[i] * 0.62}" ry="${size * 0.25}" fill="#fff" opacity=".42"/><rect x="${cx - adv[i]}" y="${y - size * 0.1}" width="${adv[i] * 2}" height="${size * 0.12}" fill="#3a0a4a" opacity=".14"/></g></g>`;
-      x += adv[i];
-    });
-    return out;
-  };
-  const a = line('FRUIT', 124, 122, 'lg1', [-7, 3, -3, 4, 7]), b = line('PATH', 132, 240, 'lg2', [-5, 4, -4, 6]);
-  const hex = (x, y, r, f) => `<path d="${roundHex(x, y, r, 0.24)}" fill="${f}" stroke="#5b3f8f" stroke-width="7"/><path d="${roundHex(x, y - 2, r * 0.62, 0.24)}" fill="#fff" opacity=".35"/>`;
-  $('logo').innerHTML = `<svg viewBox="0 -14 430 314" aria-hidden="true"><defs><linearGradient id="lg1" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffa13d"/><stop offset=".5" stop-color="#ff4a4a"/><stop offset="1" stop-color="#e01458"/></linearGradient><linearGradient id="lg2" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff04a"/><stop offset=".5" stop-color="#ffc414"/><stop offset="1" stop-color="#6fce1c"/></linearGradient></defs>
-  ${a[0]}${b[0]}${hex(166, 281, 13, '#ff5a8f')}${hex(203, 289, 13, '#ffc62b')}${hex(240, 286, 13, '#6bd136')}${hex(276, 276, 13, '#38b4f7')}${a[1]}${b[1]}${a[2]}${b[2]}</svg>`;
-  gsap.from('#logo', { scale: 0.3, autoAlpha: 0, duration: 0.8, ease: 'elastic.out(1,.6)' });
-  if (!calm) idle($('logo').firstChild, -7, 0.8, 1.9);
+/* ---------- the start screen comes in ---------- */
+/* The logo is a finished picture (tools/logo.py draws it). As letters it had to be painted anew for every frame in which it grew, and an iPhone managed about ten a second.
+   What pops up here is handed to the browser as one order, so it runs evenly also while the game is still getting ready. After an update took over, nothing pops up again. */
+const again = (() => { try { const a = sessionStorage.getItem('fruitpath.again'); sessionStorage.removeItem('fruitpath.again'); return !!a; } catch (e) { return false; } })();
+function popIn(el, from, sec, delay, ease, turn = 0) {
+  if (again || calm) return; const f = gsap.parseEase(ease), n = 36;
+  el.animate(Array.from({ length: n + 1 }, (_, i) => ({ transform: `rotate(${turn}deg) scale(${(from + (1 - from) * f(i / n)).toFixed(4)})`, opacity: Math.min(1, i / 5) })), { duration: sec * 1000, delay: delay * 1000, fill: 'backwards' });
 }
+const logo = $('logo').firstElementChild; popIn($('logo'), 0.3, 0.8, 0, 'elastic.out(1,.6)'); if (!calm) idle(logo, -7, 0.8, 1.9);
 function roundHex(cx, cy, r, k) {
   const p = [...Array(6)].map((_, i) => { const a = Math.PI / 180 * (60 * i - 90); return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; });
   let d = ''; const m = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t].map(v => v.toFixed(2)).join(' ');
@@ -101,8 +88,7 @@ function roundHex(cx, cy, r, k) {
 /* ---------- menu ---------- */
 [[0, 5, 48, 25, -14], [3, 73, 45, 27, 10], [1, 71, 60, 26, 12], [6, 1, 62, 24, -8], [2, 40, 47, 20, 6], [9, 80, 1, 22, 14], [5, -4, 2, 23, -12]].forEach(([f, x, y, w, r], i) => {
   const m = document.createElement('span'), pic = new Image(); pic.src = art(f); pic.alt = ''; m.append(pic); m.style.cssText = `left:${x}%;top:${y}%;width:${w}%;max-width:150px`; $('menuFruits').append(m);      // the outer one is placed, the inner one floats
-  gsap.from(m, { scale: 0, duration: 0.7, delay: 0.25 + i * 0.07, ease: 'back.out(2)' });
-  gsap.set(m, { rotation: r }); if (!calm) idle(pic, -16, -r * 1.6, 1.7 + i * 0.23);
+  m.style.transform = `rotate(${r}deg)`; popIn(m, 0, 0.7, 0.25 + i * 0.07, 'back.out(2)', r); if (!calm) idle(pic, -16, -r * 1.6, 1.7 + i * 0.23);
 });
 $('play').onclick = () => { Sound.click(); show('map'); };
 $('muteBtn').onclick = () => { save.mute = !save.mute; store(); applySound(); Sound.click(); };
@@ -149,7 +135,12 @@ function fetchAhead() {
 }
 /* The map behind the Play button: its pictures are decoded while the start screen is shown, and kept, so that the map opens at once. */
 let warm = [];
-function warmUp() { if (screen !== 'menu') return; warm = [...WORLDS[world].art, ...liveFiles(world)].map(u => { const i = new Image(); i.src = u; i.decode().catch(() => {}); return i; }); roadOf(world); }
+/* One picture after the other with a breath in between: four big map pieces at once took the start screen's breath away. */
+async function warmUp() {
+  const w = world, rest = ms => new Promise(r => setTimeout(r, ms)); warm = [];
+  for (const u of [...WORLDS[w].art].reverse().concat(liveFiles(w))) { if (screen !== 'menu' || world !== w) return; const i = new Image(); i.decoding = 'async'; i.src = u; warm.push(i); await i.decode().catch(() => {}); await rest(150); }
+  roadOf(w);
+}
 /* The parts of a map that move: sails, a balloon, a water wheel, lanterns… The phone's graphics chip moves them on its own (only transform and
    opacity change), and whatever is out of sight stands still (watchMoving). */
 const liveArt = (w, name) => `img/map${w + 1}-${name}.webp`, liveFiles = w => WORLDS[w].live.map(p => liveArt(w, p[0]));
@@ -1089,21 +1080,20 @@ Players.on(m => {                                                              /
 drawWho(); Players.connect(); const needs = () => !Players.cur() || !(Players.cur().lock || Players.net); if (needs()) setTimeout(() => { if (needs() && screen === 'menu' && $('players').hidden && $('settings').hidden) openPlayers(); }, 1100);
 
 /* ---------- start ---------- */
-applySound(); syncSettings(); setMood(world); showHints(); store(); setTimeout(warmUp, 1500);
+applySound(); syncSettings(); setMood(world); showHints(); store(); setTimeout(warmUp, 2200);
 ['pointerup', 'touchend', 'keydown'].forEach(ev => addEventListener(ev, () => Sound.start(), { passive: true }));
 document.addEventListener('visibilitychange', () => document.hidden ? Sound.suspend() : Sound.resume());
 /* iPhone browsers fire resize while scrolling, when their bars slide away. The map is drawn in percentages, so it only needs a rebuild when the width changes. */
 addEventListener('focusout', () => setTimeout(() => { if (scrollY && !/INPUT/.test((document.activeElement || {}).tagName)) scrollTo(0, 0); }, 60));      // the keyboard may push the page up; put it back
 let rz, lastW = innerWidth; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { layout(); if (innerWidth !== lastW) { lastW = innerWidth; if (screen === 'map') buildMap(); } }, 120); });
-(document.fonts && document.fonts.load ? document.fonts.load('120px Titan').catch(() => {}) : Promise.resolve()).then(drawLogo);
 /* A new version is fetched in the background. It takes over by itself on the start screen, or on coming back to the app, but never in the middle of a level or a form. */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && self === top) {
   const sw = navigator.serviceWorker; let had = !!sw.controller, fresh = false;
   const seen = e => !!e && !e.hidden && e.getClientRects().length > 0;
-  const swap = back => { if (fresh && !document.hidden && !seen($('game')) && !seen($('done')) && ![...document.querySelectorAll('[role=dialog]')].some(seen) && (back || seen($('play')))) { fresh = false; location.reload(); } };
+  const swap = back => { if (fresh && !document.hidden && !seen($('game')) && !seen($('done')) && ![...document.querySelectorAll('[role=dialog]')].some(seen) && (back || seen($('play')))) { fresh = false; try { sessionStorage.setItem('fruitpath.again', '1'); } catch (e) { /* storage blocked */ } location.reload(); } };
   sw.addEventListener('controllerchange', () => { if (had) fresh = true; had = true; swap(); });
   /* It downloads the whole game for playing offline. That waits until the start screen is complete, so that the two do not share a slow connection. */
-  const later = f => { const go = () => setTimeout(f, 1500); document.readyState === 'complete' ? go() : addEventListener('load', go, { once: true }); };
+  const later = f => { const go = () => setTimeout(f, 6000); document.readyState === 'complete' ? go() : addEventListener('load', go, { once: true }); };
   later(() => sw.register('sw.js', { updateViaCache: 'none' }).then(r => r && document.addEventListener('visibilitychange', () => { if (document.hidden) return; r.update().catch(() => {}); swap(true); })).catch(() => {}));
   setInterval(swap, 1500, false);
 }

@@ -3,6 +3,7 @@ The code gets one stamp for all of it. Every picture and sound gets a stamp of i
 import hashlib, json, pathlib, re, subprocess
 root = pathlib.Path(__file__).resolve().parent.parent
 subprocess.run(["node", str(root / "tools/check_levels.js")], check=True)      # no broken level, and none from 101 on without Linked Fruits, is ever published
+subprocess.run(["node", str(root / "tools/check_security.js")], check=True)    # nor a secret, an open page policy, or a purse that can be filled by hand
 sha = lambda b: hashlib.sha1(b).hexdigest()[:10]
 code = ['index.html', 'privacy.html', 'manifest.json', 'css/game.css', 'vendor/gsap.min.js'] + sorted(f'js/{p.name}' for p in (root / 'js').glob('*.js'))
 media = sorted(str(p.relative_to(root)) for d in ('img', 'audio', 'fonts') for p in (root / d).glob('*.*'))
