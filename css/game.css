@@ -57,7 +57,7 @@ button.ribbon{height:50px;font-size:18px;align-content:center;gap:2px}button.rib
 /* menu */
 #menu{align-items:center;justify-content:space-between;padding:calc(var(--top) + 5vh) 16px calc(var(--bot) + 30px)}
 #logo{position:relative;width:min(92%,430px);z-index:2}#logo svg{width:100%;height:auto;display:block;overflow:visible}
-#menuFruits{position:absolute;inset:0;overflow:hidden}#menuFruits img{position:absolute}
+#menuFruits{position:absolute;inset:0;overflow:hidden}#menuFruits span{position:absolute}#menuFruits img{display:block;width:100%;will-change:transform}#logo svg{will-change:transform}
 .menuBottom{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:24px}.menuBottom .row{display:flex;gap:18px}.menuBottom .round{width:58px;height:58px}.menuBottom .round svg{width:33px;height:33px}
 .cross{display:none}
 .muted .wave{display:none}.muted .cross{display:block}
@@ -89,7 +89,7 @@ button.ribbon{height:50px;font-size:18px;align-content:center;gap:2px}button.rib
 .fall{position:absolute;overflow:hidden;border-radius:4px;opacity:.55}.fall::before{content:'';position:absolute;inset:-100% 0 0;background:repeating-linear-gradient(#fff0 0 14px,#fffc 20px,#fff0 30px,#fff6 37px,#fff0 44px);animation:fall 1.100s linear infinite}@keyframes fall{to{transform:translateY(44px)}}
 .glint{position:absolute;width:3%;aspect-ratio:1;background:radial-gradient(#fff,#fff0 65%);animation:glint 2.600s ease-in-out infinite}@keyframes glint{0%,100%{transform:scale(0)}50%{transform:scale(1.300)}}
 .fly{position:absolute;width:6.500%;will-change:transform}.fly svg{width:100%;display:block;overflow:visible;animation:flap .26s ease-in-out infinite alternate}@keyframes flap{to{transform:scaleX(.3)}}
-.petal{position:absolute;width:11px;height:9px;border-radius:80% 10% 70% 20%;background:linear-gradient(120deg,#fff,#ff9ec6);animation:petal linear infinite}@keyframes petal{0%{transform:translate(0,-5vh) rotate(0);opacity:0}8%,90%{opacity:.95}100%{transform:translate(90px,105vh) rotate(720deg);opacity:0}}
+.petal{will-change:transform,opacity;position:absolute;width:11px;height:9px;border-radius:80% 10% 70% 20%;background:linear-gradient(120deg,#fff,#ff9ec6);animation:petal linear infinite}@keyframes petal{0%{transform:translate(0,-5vh) rotate(0);opacity:0}8%,90%{opacity:.95}100%{transform:translate(90px,105vh) rotate(720deg);opacity:0}}
 .petals{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:2}
 
 .gate{position:absolute;width:max-content;transform:translate(-50%,0);z-index:5}.gate .sign{position:static;transform:none}.gate .btn{height:48px}
@@ -304,3 +304,18 @@ button.ribbon{height:50px;font-size:18px;align-content:center;gap:2px}button.rib
 .ways{display:grid;gap:11px}
 /* a phone lying on its side has no room for the board: the game waits, exactly as it was, until it is turned back */
 #upright{display:none}@media(orientation:landscape) and (max-height:480px) and (min-width:560px) and (pointer:coarse){#upright{position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:#d8c9f8;color:#3f2f5e;text-align:center;font-size:17px}#upright svg{width:84px;height:84px;margin-bottom:8px}#upright b{font:400 26px/1.2 Titan,sans-serif;color:#5d3f97}}
+
+/* ---------- the parts of a map that move ---------- */
+.live{position:absolute;pointer-events:none}.live img,.light{will-change:transform}.live img{position:absolute;inset:0;width:100%;height:100%}
+.spin img{animation:turn 26s linear infinite}@keyframes turn{to{transform:rotate(360deg)}}
+.float img{animation:float 7s ease-in-out infinite}@keyframes float{0%,100%{transform:translateY(1.300%) rotate(-.6deg)}50%{transform:translateY(-1.500%) rotate(.6deg)}}
+.swing img{transform-origin:50% 2%;animation:swing 3.600s ease-in-out var(--t) infinite}@keyframes swing{0%,100%{transform:rotate(-3.500deg)}50%{transform:rotate(3.500deg)}}
+.boat img{animation:boat 4.600s ease-in-out infinite}@keyframes boat{0%,100%{transform:translateY(-.8%) rotate(-.8deg)}50%{transform:translateY(.9%) rotate(.8deg)}}
+.lily img{transform-origin:50% 80%;animation:lily 4.200s ease-in-out var(--t) infinite}@keyframes lily{0%,100%{transform:translateY(-1%) rotate(-2.500deg)}50%{transform:translateY(1.500%) rotate(2.500deg)}}
+.kite img{transform-origin:80% 20%;animation:kite 5.200s ease-in-out var(--t) infinite}@keyframes kite{0%,100%{transform:translate(-1%,1.500%) rotate(-4deg)}50%{transform:translate(1.500%,-2%) rotate(4deg)}}
+.wheel .rim{position:absolute;inset:0;transform:scaleX(.676)}.wheel .back{left:28.4%;right:-28.4%;top:-1.400%;bottom:1.400%}.wheel .rim img{animation:turn 24s linear infinite reverse}
+.boards,.boards b{will-change:transform}.boards,.boards i{position:absolute;left:50%;top:50%;width:0;height:0}.boards{animation:turn 24s linear infinite reverse}.boards b{position:absolute;width:0;height:0;animation:turn 24s linear infinite}
+.boards b::before{content:'';position:absolute;left:0;top:-.36em;width:5.040em;height:.72em;border-radius:.12em;background:linear-gradient(#c58648,#9a5f2c 55%,#6f4120);box-shadow:0 0 0 .13em #3b2114;transform:rotate(-2.200deg)}
+.light{border-radius:50%;background:radial-gradient(closest-side,#fff3b0a6,#ffe07a4d 45%,#ffe07a00);animation:light 3.200s ease-in-out var(--t) infinite}@keyframes light{0%,100%{opacity:.25;transform:scale(.9)}50%{opacity:1;transform:scale(1.080)}}
+.splash i{position:absolute;bottom:0;width:7%;aspect-ratio:1;border-radius:50%;background:#e9f8ff;animation:splash 1.300s ease-out infinite;opacity:0}.splash i:nth-child(1){left:12%}.splash i:nth-child(2){left:34%;animation-delay:-.4s}.splash i:nth-child(3){left:55%;animation-delay:-.75s}.splash i:nth-child(4){left:72%;animation-delay:-1.050s}.splash i:nth-child(5){left:88%;animation-delay:-.2s}@keyframes splash{0%{transform:translateY(60%) scale(.6);opacity:0}25%{opacity:.95}60%{transform:translate(40%,-420%) scale(1);opacity:.9}100%{transform:translate(90%,80%) scale(.5);opacity:0}}
+@media(prefers-reduced-motion:reduce){.live,.live *{animation:none!important}.splash{display:none}}

@@ -79,8 +79,9 @@
     return out;
   }
 
-  /* Full validation of a level definition. */
-  function validate(level) {
+  /* Full validation of a level definition. With `quick` everything but the search for a second solution, which can take a phone a quarter of a second:
+     that part is proved for every level before publishing (tools/check_levels.js, run by tools/stamp.py). */
+  function validate(level, quick) {
     const { cells, solution, fixed, links = [], portals = [] } = level, n = cells.length, errors = [], ends = portals.flat();
     if (ends.some(e => !(e[0] >= 0 && e[0] < n && e[1] >= 0 && e[1] < 6))) return { ok: false, errors: ['a portal end is off the board'] };
     const { way: adj, touch } = maps(level);
@@ -98,7 +99,7 @@
       if (portalOf(portals, a, b) !== i) errors.push('two portals join the same tiles');
       if (Math.abs(solution.indexOf(a) - solution.indexOf(b)) !== 1) errors.push('the path does not use portal ' + (i + 1));
     });
-    if (errors.length) return { ok: false, errors };
+    if (errors.length || quick) return { ok: !errors.length, errors };
     const pos = new Array(n).fill(-1); fixed.forEach(f => { pos[f] = solution[f]; });
     const all = solve(adj, pos, 2, links, undefined, touch);
     if (all.length !== 1) errors.push(all.length ? 'more than one solution' : 'no solution');

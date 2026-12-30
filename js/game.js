@@ -48,8 +48,8 @@ let cameFrom = 0;                                                         // the
 function show(to, after) {
   const a = $(screen), b = $(to); if (to === screen) { after && after(); return; }
   still(false); screen = to; b.hidden = false; ['menu', 'map', 'game'].forEach(i => { if ($(i) !== a && $(i) !== b) $(i).hidden = true; }); gsap.killTweensOf([a, b]);
-  idles.forEach(t => t.paused(to !== 'menu')); if (to !== 'map') { clearTimeout(ahead); $('mapWorld').querySelectorAll('.fly').forEach(b => b.tween && b.tween.kill()); }
-  if (to === 'map') { cameFrom = a.id === 'game' ? L : 0; buildMap(); cameFrom = 0; }
+  idles.forEach(a => to === 'menu' ? a.play() : a.pause()); if (to !== 'map') { clearTimeout(ahead); $('mapWorld').querySelectorAll('.fly').forEach(b => b.tween && b.tween.kill()); }
+  if (to === 'map') { $('mapWorld').textContent = ''; cameFrom = a.id === 'game' ? L : 0; buildMap(); cameFrom = 0; }      // the old map goes first, or it would be laid out once more for nothing
   gsap.set(b, { zIndex: 2 }); gsap.set(a, { zIndex: 1 });
   /* A plain fade. Nothing is scaled, because a phone would have to draw the whole long map again for that; and what moves by itself holds still meanwhile. */
   still(true); let gone = false; const fade = () => { if (gone || screen !== to) return; gone = true;
@@ -58,7 +58,7 @@ function show(to, after) {
 }
 const still = on => app.classList.toggle('hold', on);
 /* the pictures of the map that are in view, decoded; half a second at most, so that a slow connection never keeps anybody waiting */
-const whenDrawn = (most = 0.5) => Promise.race([Promise.all([...$('mapWorld').querySelectorAll('img.art')].filter(onScreen).map(i => i.decode().catch(() => {}))), wait(most)]).then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+const whenDrawn = (most = 0.5) => Promise.race([Promise.all([...$('mapWorld').querySelectorAll('img.art,.live img')].filter(onScreen).map(i => i.decode().catch(() => {}))), wait(most)]).then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
 function openOverlay(id) {
   const o = $(id); o.hidden = false;
   gsap.fromTo(o, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.2, clearProps: 'opacity,visibility' });
@@ -66,8 +66,8 @@ function openOverlay(id) {
 }
 const closeOverlay = id => gsap.to($(id), { autoAlpha: 0, duration: 0.18, clearProps: 'opacity,visibility', onComplete() { $(id).hidden = true; } });
 
-/* endless motion of the start screen; it rests while another screen is shown */
-const idles = [], idle = (el, v) => { const t = gsap.to(el, v); idles.push(t); if (screen !== 'menu') t.pause(); };
+/* endless motion of the start screen, up by `y` and round by `turn` and back; it rests while another screen is shown. The browser carries it out by itself, without script. */
+const idles = [], idle = (el, y, turn, sec) => { const a = el.animate([{ transform: 'translateY(0) rotate(0deg)' }, { transform: `translateY(${y}px) rotate(${turn}deg)` }], { duration: sec * 1000, direction: 'alternate', iterations: Infinity, easing: 'cubic-bezier(.37,0,.63,1)' }); idles.push(a); if (screen !== 'menu') a.pause(); };
 
 /* ---------- logo ---------- */
 function drawLogo() {
@@ -89,7 +89,7 @@ function drawLogo() {
   $('logo').innerHTML = `<svg viewBox="0 -14 430 314" aria-hidden="true"><defs><linearGradient id="lg1" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffa13d"/><stop offset=".5" stop-color="#ff4a4a"/><stop offset="1" stop-color="#e01458"/></linearGradient><linearGradient id="lg2" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff04a"/><stop offset=".5" stop-color="#ffc414"/><stop offset="1" stop-color="#6fce1c"/></linearGradient></defs>
   ${a[0]}${b[0]}${hex(166, 281, 13, '#ff5a8f')}${hex(203, 289, 13, '#ffc62b')}${hex(240, 286, 13, '#6bd136')}${hex(276, 276, 13, '#38b4f7')}${a[1]}${b[1]}${a[2]}${b[2]}</svg>`;
   gsap.from('#logo', { scale: 0.3, autoAlpha: 0, duration: 0.8, ease: 'elastic.out(1,.6)' });
-  if (!calm) idle('#logo svg', { y: -7, rotation: 0.8, duration: 1.9, ease: 'sine.inOut', yoyo: true, repeat: -1 });
+  if (!calm) idle($('logo').firstChild, -7, 0.8, 1.9);
 }
 function roundHex(cx, cy, r, k) {
   const p = [...Array(6)].map((_, i) => { const a = Math.PI / 180 * (60 * i - 90); return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; });
@@ -100,9 +100,9 @@ function roundHex(cx, cy, r, k) {
 
 /* ---------- menu ---------- */
 [[0, 5, 48, 25, -14], [3, 73, 45, 27, 10], [1, 71, 60, 26, 12], [6, 1, 62, 24, -8], [2, 40, 47, 20, 6], [9, 80, 1, 22, 14], [5, -4, 2, 23, -12]].forEach(([f, x, y, w, r], i) => {
-  const m = new Image(); m.src = art(f); m.alt = ''; m.style.cssText = `left:${x}%;top:${y}%;width:${w}%;max-width:150px`; $('menuFruits').append(m);
+  const m = document.createElement('span'), pic = new Image(); pic.src = art(f); pic.alt = ''; m.append(pic); m.style.cssText = `left:${x}%;top:${y}%;width:${w}%;max-width:150px`; $('menuFruits').append(m);      // the outer one is placed, the inner one floats
   gsap.from(m, { scale: 0, duration: 0.7, delay: 0.25 + i * 0.07, ease: 'back.out(2)' });
-  gsap.set(m, { rotation: r }); if (!calm) idle(m, { y: -16, rotation: -r * 0.6, duration: 1.7 + i * 0.23, ease: 'sine.inOut', yoyo: true, repeat: -1 });
+  gsap.set(m, { rotation: r }); if (!calm) idle(pic, -16, -r * 1.6, 1.7 + i * 0.23);
 });
 $('play').onclick = () => { Sound.click(); show('map'); };
 $('muteBtn').onclick = () => { save.mute = !save.mute; store(); applySound(); Sound.click(); };
@@ -137,7 +137,7 @@ let moving = null;
 function watchMoving() {
   if (moving) moving.disconnect(); if (!self.IntersectionObserver) return;
   moving = new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle('still', !e.isIntersecting)), { root: $('mapScroll'), rootMargin: '60px 0px' });
-  $('mapWorld').querySelectorAll('.deco,.fall,.portal,.glint,.node.now').forEach(el => moving.observe(el));
+  $('mapWorld').querySelectorAll('.live,.deco,.fall,.portal,.glint,.node.now').forEach(el => moving.observe(el));
 }
 /* While the player looks at a map, the pictures of the next world are fetched quietly, so that it opens at once. */
 let ahead = 0, rush = null;
@@ -145,11 +145,21 @@ function fetchAhead() {
   /* the small sceneries of the rush between worlds, kept ready from the first map on */
   if (!rush) { rush = []; setTimeout(() => { const near = w => Math.abs(w - world); rush = WORLDS.map((_, w) => w).filter(worldBuilt).sort((a, b) => near(a) - near(b)).map(w => { const i = new Image(); i.src = rushArt(w); i.decode().catch(() => {}); return i; }); }, 400); }
   clearTimeout(ahead); const nx = world + 1; if (!worldBuilt(nx) || !('serviceWorker' in navigator && navigator.serviceWorker.controller)) return;
-  ahead = setTimeout(() => { if (screen === 'map') [...WORLDS[nx].art, WORLDS[nx].scene].forEach(u => fetch(u, { priority: 'low' }).catch(() => {})); }, 5000);
+  ahead = setTimeout(() => { if (screen === 'map') [...WORLDS[nx].art, ...liveFiles(nx), WORLDS[nx].scene].forEach(u => fetch(u, { priority: 'low' }).catch(() => {})); }, 5000);
 }
 /* The map behind the Play button: its pictures are decoded while the start screen is shown, and kept, so that the map opens at once. */
 let warm = [];
-function warmUp() { if (screen !== 'menu') return; warm = WORLDS[world].art.map(u => { const i = new Image(); i.src = u; i.decode().catch(() => {}); return i; }); roadOf(world); }
+function warmUp() { if (screen !== 'menu') return; warm = [...WORLDS[world].art, ...liveFiles(world)].map(u => { const i = new Image(); i.src = u; i.decode().catch(() => {}); return i; }); roadOf(world); }
+/* The parts of a map that move: sails, a balloon, a water wheel, lanterns… The phone's graphics chip moves them on its own (only transform and
+   opacity change), and whatever is out of sight stands still (watchMoving). */
+const liveArt = (w, name) => `img/map${w + 1}-${name}.webp`, liveFiles = w => WORLDS[w].live.map(p => liveArt(w, p[0]));
+function liveParts(w, box) {
+  const W = WORLDS[w], pic = n => `<img src="${liveArt(w, n)}" alt="" decoding="async">`;
+  return W.glow.map(([x, y, s], i) => `<i class="live light" style="${box(x - s / 2, y - s / 2, s, s)};--t:${-i * 0.9}s"></i>`).join('') + W.live.map(([n, how, x, y, a, b], i) => `<div class="live ${how}" style="${box(x, y, a, b)};--t:${-i * 1.7}s${how === 'wheel' ? `;font-size:${app.clientWidth * W.zoom / 960 * 18.5}px` : ''}">${how !== 'wheel' ? pic(n)
+    /* seen from the side: two wheels, squeezed, one behind the other, and the boards between them, which stay level while they go round */
+    : `<div class="rim back">${pic('wheelback')}</div><div class="rim"><div class="boards">${[...Array(8)].map((_, k) => `<i style="transform:rotate(${k * 45}deg) translateX(5.2em) rotate(${-k * 45}deg)"><b></b></i>`).join('')}</div></div><div class="rim">${pic(n)}</div>`}</div>`).join('')
+    + (W.live.some(p => p[1] === 'wheel') ? `<div class="live splash" style="${box(230, 1050, 110, 60)}">${'<i></i>'.repeat(5)}</div>` : '');
+}
 function buildMap() {
   const w = world, W = roadOf(w), el = $('mapWorld'), sc = $('mapScroll'), vw = app.clientWidth * W.zoom, k = vw / 960;
   const done = save.unlocked > lastOf(w), cur = Math.min(save.unlocked, lastOf(w)), ci = cur - firstOf(w), pc = (x, y) => `left:${x / 9.6}%;top:${y / W.h * 100}%`;
@@ -157,6 +167,7 @@ function buildMap() {
   el.style.cssText = `aspect-ratio:960/${W.h};--nw:${W.node}%;--zoom:${W.zoom}`;
   const upto = W.pts.filter((_, i) => W.len * i / (W.pts.length - 1) <= W.at[ci]).map(p => p.map(v => v.toFixed(1)).join(' ')).join('L');
   let h = W.art.map((a, i) => `<img class="art" src="${a}" alt="" decoding="async" style="top:${i * 100 / W.art.length}%;--sh:${100 / W.art.length}%">`).join('') + `<svg class="trail" viewBox="0 0 960 ${W.h}"><path d="M${upto}" fill="none" stroke="#f6a9bd" stroke-opacity=".6" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/><path id="trailLine" d="M${upto}" fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round" stroke-dasharray="1 38"/></svg>`;
+  h += liveParts(w, (x, y, a, b) => `${pc(x, y)};width:${a / 9.6}%;height:${b / W.h * 100}%`);
   h += W.falls.map(([x, y, a, b]) => `<div class="fall" style="${pc(x, y)};width:${a / 9.6}%;height:${b / W.h * 100}%"></div>`).join('') + `<div class="portal" style="${pc(W.portal[0], W.portal[1])};width:${W.portal[2] / 9.6}%"></div>`;
   h += W.glints.map(([x, y], i) => `<i class="glint" style="${pc(x, y)};animation-delay:${-i * 0.37}s"></i>`).join('');
   h += W.deco.map(([f, x, y], i) => `<div class="deco" style="${pc(x, y)}"><img src="${art(f)}" alt="" style="animation-delay:${-i * 0.45}s"></div>`).join('');
@@ -172,8 +183,10 @@ function buildMap() {
   h += ['#ffe9a0', '#ffc2dc'].map(wing).join('') + `<div id="marker"><img src="${art(LEVELS[cur - 1].cells.length - 1)}" alt=""></div>`;
   el.innerHTML = h;
   if (!calm) el.querySelectorAll('.fly').forEach((b, i) => {
-    const ww = app.clientWidth, x0 = (vw - ww) / 2, y0 = sc.scrollTop + sc.clientHeight * [0.3, 0.7][i]; gsap.set(b, { x: x0 + ww * 0.2, y: y0 });
-    const roam = () => b.tween = gsap.to(b, { x: x0 + gsap.utils.random(0.05, 0.9) * ww, y: sc.scrollTop + gsap.utils.random(0.15, 0.85) * sc.clientHeight, rotation: gsap.utils.random(-25, 25), duration: gsap.utils.random(2.5, 4.5), ease: 'sine.inOut', onComplete: () => b.isConnected && roam() }); roam();
+    /* from flower to flower. One order per flight, which the browser carries out by itself: moved by script, these two took more of a phone's time than the whole rest of the map */
+    const ww = app.clientWidth, x0 = (vw - ww) / 2, R = gsap.utils.random; let at = `translate(${x0 + ww * 0.2}px,${sc.scrollTop + sc.clientHeight * [0.3, 0.7][i]}px)`; b.style.transform = at;
+    const roam = () => { const to = `translate(${x0 + R(0.05, 0.9) * ww}px,${sc.scrollTop + R(0.15, 0.85) * sc.clientHeight}px) rotate(${R(-25, 25)}deg)`, a = b.animate([{ transform: at + (at.includes('rotate') ? '' : ' rotate(0deg)') }, { transform: to }], { duration: R(2500, 4500), easing: 'cubic-bezier(.37,0,.63,1)' });
+      b.style.transform = at = to; b.tween = { kill: () => { a.onfinish = null; a.cancel(); } }; a.onfinish = () => b.isConnected && screen === 'map' && roam(); }; roam();
   });
   /* The way to the next world stands at the very top, where the title and the coins would cover it: a strip of sky above the map lets it be pulled
      down below them. The way back stands at the bottom, beside the shop button and never under it. */
@@ -294,12 +307,12 @@ function keptBoard(l, d) {
   return k && k.sign === signOf(d) && good(k.pos) && k.pos.includes(-1) ? { ...k, history: (k.history || []).filter(good), locks: (Array.isArray(k.locks) ? k.locks : []).filter(f => k.pos[f] >= 0 && !d.fixed.includes(f)) } : null;
 }
 function startLevel(l) {
-  const def = { portals: [], ...LEVELS[l - 1], links: E.linksOf(LEVELS[l - 1], l) }, check = E.validate(def);
-  if (!check.ok) { console.error('Level ' + l, check.errors); return; }     // an unsolvable board is never shown
+  const def = { portals: [], ...LEVELS[l - 1], links: E.linksOf(LEVELS[l - 1], l) }, check = E.validate(def, true);
+  if (!check.ok) { console.error('Level ' + l, check.errors); return; }     // a broken board is never shown
   L = l; lv = def; n = def.cells.length; world = worldOf(l); setMood(world); ({ way: adj, touch } = E.maps(def)); mate = E.partners(n, def.links); $('levelName').textContent = 'Level ' + l; $('game').classList.toggle('hard', SUPER_HARD.includes(l)); $('blaze').hidden = true;
   Sound.hush(); unshout(); const kept = keptBoard(l, def); back = !!kept; count = { hints: kept ? kept.hints || 0 : 0, wrong: kept ? kept.wrong || 0 : 0 }; backing = !!(kept && kept.backing); seconds = kept ? kept.seconds || 0 : 0; $('game').hidden = false;
-  showLock(); resetBoard(kept); show('game', () => { layout(); enter(); });
-  layout(); comeIn();
+  showLock(); resetBoard(kept); show('game', () => { fit(); enter(); });
+  fit(); comeIn();
 }
 /* a level comes in as one: tiles, gates, fruits and the tray together, while the screen fades in */
 function comeIn() {
@@ -311,7 +324,7 @@ let back = false;                                                         // thi
 function resetBoard(kept) {
   pos = new Array(n).fill(-1); lv.fixed.forEach(f => { pos[f] = lv.solution[f]; }); if (kept) pos = kept.pos.slice(); locks = new Set(kept && lockOn() ? kept.locks : []); loose = new Set(); arm(false);
   history = kept ? kept.history : []; combo = streak = 0; owed = null; selected = -1; hinted = kept && kept.hinted || null; busy = false; linkSeen = {}; stopHand();
-  const B = $('board'); B.innerHTML = ''; tiles = []; pieces = [];
+  const B = $('board'); B.innerHTML = ''; laid = ''; tiles = []; pieces = [];
   const order = lv.cells.map((c, i) => i).sort((a, b) => lv.cells[a][1] - lv.cells[b][1]);
   order.forEach(i => {
     const t = document.createElement('button'); t.className = 'tile'; t.dataset.cell = i;
@@ -325,9 +338,11 @@ function resetBoard(kept) {
   slots = [...$('tray').children]; refresh();
 }
 const centre = c => { const [q, r] = lv.cells[c]; return [q + r / 2, r * 0.866]; };
-let origin = [0, 0];
+/* lays the board out once for a level, and again only if the room for it has changed */
+let origin = [0, 0], laid = '';
+const roomNow = () => $('boardArea').clientWidth + 'x' + $('boardArea').clientHeight, fit = () => { if (laid !== roomNow()) layout(); };
 function layout() {
-  if (!lv || $('game').hidden) return;
+  if (!lv || $('game').hidden) return; laid = roomNow();
   const P = lv.cells.map((_, i) => centre(i)), xs = P.map(p => p[0]), ys = P.map(p => p[1]), G = lv.portals.flat().map(gateAt),      // a gate on the rim sticks out a little
     x0 = Math.min(...xs, ...G.map(g => g[0] + 0.33)), x1 = Math.max(...xs, ...G.map(g => g[0] - 0.33)), y0 = Math.min(...ys, ...G.map(g => g[1] + 0.4)), y1 = Math.max(...ys, ...G.map(g => g[1] - 0.4));
   const A = $('boardArea'), w = x1 - x0 + 1.06, h = y1 - y0 + 1.3;
@@ -1084,7 +1099,9 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   const seen = e => !!e && !e.hidden && e.getClientRects().length > 0;
   const swap = back => { if (fresh && !document.hidden && !seen($('game')) && !seen($('done')) && ![...document.querySelectorAll('[role=dialog]')].some(seen) && (back || seen($('play')))) { fresh = false; location.reload(); } };
   sw.addEventListener('controllerchange', () => { if (had) fresh = true; had = true; swap(); });
-  sw.register('sw.js', { updateViaCache: 'none' }).then(r => r && document.addEventListener('visibilitychange', () => { if (document.hidden) return; r.update().catch(() => {}); swap(true); })).catch(() => {});
+  /* It downloads the whole game for playing offline. That waits until the start screen is complete, so that the two do not share a slow connection. */
+  const later = f => { const go = () => setTimeout(f, 1500); document.readyState === 'complete' ? go() : addEventListener('load', go, { once: true }); };
+  later(() => sw.register('sw.js', { updateViaCache: 'none' }).then(r => r && document.addEventListener('visibilitychange', () => { if (document.hidden) return; r.update().catch(() => {}); swap(true); })).catch(() => {}));
   setInterval(swap, 1500, false);
 }
 self.FruitPath = { hints: () => save.hints, world: () => world, spots: w => roadOf(w).spots, state: () => ({ L, pos: pos && pos.slice(), count, seconds, screen, busy, earned }), tiles: () => tiles, slots: () => slots };

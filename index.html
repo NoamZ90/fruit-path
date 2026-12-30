@@ -16,6 +16,18 @@
 <link rel="apple-touch-icon" href="img/icon-180.png">
 <link rel="icon" href="img/icon-192.png">
 <link rel="stylesheet" href="css/game.css">
+<!-- defer: all of them are fetched at once and run in this order when the page is there. At the end of the page they came one after another. -->
+<script defer src="vendor/gsap.min.js"></script>
+<script defer src="js/engine.js"></script>
+<script defer src="js/levels.js"></script>
+<script defer src="js/worlds.js"></script>
+<script defer src="js/purse.js"></script>
+<script defer src="js/voice.js"></script>
+<script defer src="js/online.js"></script>
+<script defer src="js/players.js"></script>
+<script defer src="js/audio.js"></script>
+<script defer src="js/fx.js"></script>
+<script defer src="js/game.js"></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -78,7 +90,7 @@
       <div class="ribbon"><span id="levelName">Level 1</span><small id="hardTag">Super hard</small></div>
       <button class="round lav" data-act="settings" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
     </header>
-    <div id="boardArea"><div id="board"></div><div id="shout" aria-hidden="true"></div><div id="blaze" aria-hidden="true" hidden><img src="img/thorns.webp" alt=""><b>SUPER<br>HARD</b></div></div>
+    <div id="boardArea"><div id="board"></div><div id="shout" aria-hidden="true"></div><div id="blaze" aria-hidden="true" hidden><img src="img/thorns.webp" alt="" loading="lazy"><b>SUPER<br>HARD</b></div></div>
     <p id="coach" role="status"></p>
     <div class="tools">
       <button class="btn lav" id="undo"><svg><use href="#i-undo"/></svg>Undo</button>
@@ -202,16 +214,5 @@
 </div>
 <div id="upright" role="status"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="14" y="4" width="20" height="40" rx="5" fill="#fff" stroke="#4a1f7a" stroke-width="3"/><path d="M21 38h6" stroke="#4a1f7a" stroke-width="3" stroke-linecap="round"/></svg><b>Turn your phone upright</b><span>The board needs a tall screen.</span></div>
 <label class="haptic" aria-hidden="true"><input type="checkbox" id="haptic" tabindex="-1"></label>
-<script src="vendor/gsap.min.js"></script>
-<script src="js/engine.js"></script>
-<script src="js/levels.js"></script>
-<script src="js/worlds.js"></script>
-<script src="js/purse.js"></script>
-<script src="js/voice.js"></script>
-<script src="js/online.js"></script>
-<script src="js/players.js"></script>
-<script src="js/audio.js"></script>
-<script src="js/fx.js"></script>
-<script src="js/game.js"></script>
 </body>
 </html>
