@@ -91,6 +91,8 @@
       <button class="round lav" data-act="settings" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
     </header>
     <div id="boardArea"><div id="board"></div><div id="shout" aria-hidden="true"></div><div id="blaze" aria-hidden="true" hidden><img src="img/thorns.webp" alt="" loading="lazy"><b>SUPER<br>HARD</b></div></div>
+    <div id="opened" aria-hidden="true" hidden><i class="veil"></i><div class="spot"><div class="beams"></div><img class="dark" alt=""><img class="bright" alt="">
+      <svg class="lock" viewBox="0 0 80 92"><path class="bow" d="M22 44V28a18 18 0 0 1 36 0v16" fill="none" stroke="#8d7bb4" stroke-width="14" stroke-linecap="round"/><path class="bow" d="M22 44V28a18 18 0 0 1 36 0v16" fill="none" stroke="#efe8ff" stroke-width="8" stroke-linecap="round"/><rect x="7" y="38" width="66" height="50" rx="15" fill="#ffd77a" stroke="#c98f2f" stroke-width="4"/><path d="M15 50q0-5 6-5h30" fill="none" stroke="#fff6d8" stroke-width="5" stroke-linecap="round"/><circle cx="40" cy="60" r="6.500" fill="#8a5a17"/><path d="M40 62v11" stroke="#8a5a17" stroke-width="6" stroke-linecap="round"/></svg></div><p><small></small><b></b></p></div>
     <p id="coach" role="status"></p>
     <div class="tools">
       <button class="btn lav" id="undo"><svg><use href="#i-undo"/></svg>Undo</button>
@@ -140,8 +142,8 @@
       <p id="winText"></p>
       <div id="winCoins" role="status"></div>
       <div id="winRow" aria-hidden="true"></div>
-      <button class="btn big sage" id="continue">Continue</button>
-      <button class="btn lav" id="replay"><svg><use href="#i-restart"/></svg>Replay</button>
+      <button class="btn big sage" id="continue"><span>Continue</span><b id="nextNo" hidden></b></button>
+      <div class="winSmall"><button class="btn grey" id="toWorld">Return to world</button><button class="btn lav" id="replay"><svg><use href="#i-restart"/></svg>Replay</button></div>
     </div>
   </div>
 

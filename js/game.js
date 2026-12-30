@@ -397,7 +397,31 @@ function refresh() {
   slots.forEach((s, f) => { s.classList.toggle('used', pos[f] >= 0); s.classList.toggle('sel', f === selected); s.classList.remove('hinted'); });
   $('undo').disabled = !history.length; showHints(); drawPath(); drawLinks(); drawPads(); light(); keepBoard();
 }
-function enter() {
+/* Fruits that no level before had. Told once, when the player gets there for the first time. */
+const newFruits = l => { const best = l > 1 ? Math.max(...LEVELS.slice(0, l - 1).map(v => v.cells.length)) : LEVELS[0].cells.length; return FRUITS.map((_, f) => f).slice(best, Math.max(best, LEVELS[l - 1].cells.length)); };
+/* A lock shakes, springs open, and the fruit behind it gets its colours and flies to its place in the tray. A tap goes straight on. */
+async function unlockFruits(l) {
+  const o = $('opened'), [dark, bright] = o.querySelectorAll('img'), lock = o.querySelector('.lock'), bows = o.querySelectorAll('.bow'), beams = o.querySelector('.beams'), veil = o.querySelector('.veil'), text = o.querySelector('p'), spot = o.querySelector('.spot');
+  let over = false; const here = () => !over && L === l && screen === 'game'; busy = true; coach(''); o.onpointerdown = e => { e.preventDefault(); over = true; };
+  const pause = async s => { for (let t = performance.now() + s * 1000; here() && performance.now() < t;) await wait(0.03); };
+  for (const f of newFruits(l)) {
+    if (!here()) break; const all = [veil, spot, dark, bright, lock, beams, text, ...bows]; gsap.killTweensOf(all); gsap.set(all, { clearProps: 'all' });
+    dark.src = bright.src = src(f); text.children[0].textContent = 'New fruit unlocked!'; text.children[1].textContent = nameOf(f);
+    gsap.set([bright, beams, text], { autoAlpha: 0 }); if (o.hidden) { o.hidden = false; gsap.fromTo(veil, { opacity: 0 }, { opacity: 1, duration: 0.2 }); }
+    gsap.fromTo(spot, { scale: 0.5, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.35, ease: 'back.out(1.8)' }); Sound.pop(1); await pause(0.4); if (!here()) break;
+    if (!calm) gsap.fromTo(lock, { rotation: -9 }, { rotation: 9, duration: 0.07, repeat: 7, yoyo: true, transformOrigin: '50% 60%' }); Sound.link(); buzz([12, 40, 12, 40, 12]); await pause(0.55); if (!here()) break;
+    gsap.to(bows, { y: -13, duration: 0.16, ease: 'back.out(3)' }); await pause(0.17); if (!here()) break;
+    const p = local(spot); Sound.sparkle(); buzz(30); FX.sparkle(p.x, p.y, 26, '#ffe99a', 150);
+    gsap.to(lock, { y: calm ? 0 : 90, rotation: calm ? 0 : 28, opacity: 0, duration: 0.4, ease: 'power2.in' }); gsap.set(bright, { autoAlpha: 1 }); gsap.set(dark, { autoAlpha: 0 }); gsap.fromTo(bright, { scale: 0.8 }, { scale: 1, duration: 0.7, ease: 'elastic.out(1.2,.45)' });
+    gsap.to(beams, { autoAlpha: 1, duration: 0.3 }); if (!calm) gsap.fromTo(beams, { rotation: 0 }, { rotation: 40, duration: 3, ease: 'none' }); gsap.fromTo(text, { autoAlpha: 0, y: 14 }, { autoAlpha: 1, y: 0, duration: 0.3, delay: 0.08, ease: 'back.out(2)' });
+    await pause(1.2); if (!here()) break;
+    const to = local(pos[f] >= 0 ? pieces[f] : slots[f].querySelector('.pic')), from = local(spot), s = to.w / from.w; gsap.to([beams, text], { autoAlpha: 0, duration: 0.15 }); if (f === newFruits(l).pop()) gsap.to(veil, { opacity: 0, duration: 0.35 });
+    gsap.to(bright, calm ? { autoAlpha: 0, duration: 0.3 } : { x: to.x - from.x, y: to.y - from.y, scale: s, duration: 0.4, ease: 'power2.in' }); await pause(0.4); if (here()) { Sound.pop(3); if (!calm) FX.sparkle(to.x, to.y, 10); }
+  }
+  o.hidden = true; o.onpointerdown = null; if (L === l && screen === 'game') { busy = false; return true; } return false;
+}
+async function enter() {
+  if (L > 1 && !back && save.unlocked === L && !save.stars[L] && newFruits(L).length && !await unlockFruits(L)) return;
   if (!back && SUPER_HARD.includes(L)) blaze();
   if (back) { coach('Your fruits are where you left them.', 4); learn(1200); }
   else if (HOW[L]) { coach(''); setTimeout(() => { if (screen === 'game' && HOW[L] && $('howto').hidden) explain(); }, 700); } else { coach(tip(L), 9); if (lv.links.length) setTimeout(showPairs, 1500); }
@@ -803,7 +827,7 @@ async function win() {
   busy = true; coach(''); $('pads').innerHTML = ''; setCheer(Math.max(0, cheerIn() - 1)); const level = L; earned = E.stars({ ...count, seconds, tiles: n });
   const best = Purse.best(save, level), before = Purse.coins(save); save.stars[level] = Math.max(save.stars[level] || 0, earned); save.paid[level] = Math.max(best, earned);   // only stars above the best ever pay
   const gain = Purse.coins(save) - before, first = save.unlocked === level; if (first) save.unlocked = level + 1; store(); pendingHop = level;
-  await wait(0.25); const step = Math.min(0.088, 0.875 / n);                         // the fruits light up along the path in under a second, however long it is
+  await wait(0.25); const step = Math.min(0.104, 1.03 / n);                         // the fruits light up along the path in a second at most, however long it is
   for (let f = 0; f < n; f++) {
     if (!busy || L !== level || screen !== 'game') return;
     const p = local(pieces[f]); Sound.glow(f); FX.sparkle(p.x, p.y, 8, '#fff7b0', 50);
@@ -816,12 +840,13 @@ async function win() {
   $('winCoins').className = gain ? 'gain' : 'none'; $('winCoins').innerHTML = gain ? `${icon('coin')}<b>+${gain}</b>` : best === 3 ? 'All 300 coins of this level are yours already.' : `Beat your best of ${best} ${best === 1 ? 'star' : 'stars'} for more coins.`; $('winCoins').style.visibility = gain ? 'hidden' : '';
   $('winStars').innerHTML = [0, 1, 2].map(() => `<div>${icon('nostar')}</div>`).join('');
   $('winRow').innerHTML = pos.map((c, f) => `<img src="${src(f)}" alt="" style="width:${Math.min(16, 118 / n)}%">`).join('');
+  const more = level % PER_WORLD !== 0; $('continue').firstChild.textContent = more ? 'Next level' : 'Continue'; $('nextNo').textContent = level + 1; $('nextNo').hidden = $('toWorld').hidden = !more;      // the end of a world is celebrated first
   openOverlay('done'); $('continue').focus({ preventScroll: true });
   if (!calm) gsap.fromTo('#winRow img', { y: 0 }, { y: -10, duration: 0.3, stagger: { each: 0.09, repeat: -1, repeatDelay: 1.4, yoyo: false }, ease: 'sine.inOut', yoyo: true, repeat: 1 });
-  await wait(0.22);
+  await wait(0.26);
   for (let i = 0; i < earned; i++) {
     if ($('done').hidden) return; const box = $('winStars').children[i]; if (!box) return; box.insertAdjacentHTML('beforeend', icon('star')); const s = box.lastChild;
-    gsap.fromTo(s, { scale: 3.2, rotation: -120, opacity: 0 }, { scale: 1, rotation: 0, opacity: 1, duration: 0.25, ease: 'power2.in' }); await wait(0.24);
+    gsap.fromTo(s, { scale: 3.2, rotation: -120, opacity: 0 }, { scale: 1, rotation: 0, opacity: 1, duration: 0.29, ease: 'power2.in' }); await wait(0.28);
     Sound.star(i); buzz(18); const p = local(box); FX.sparkle(p.x, p.y, 14, '#fff27a', 90); gsap.fromTo(box, { scale: 1.25 }, { scale: 1, duration: 0.5, ease: 'elastic.out(1.2,.4)' });
   }
   if (gain && !$('done').hidden) {
@@ -835,6 +860,7 @@ $('continue').onclick = () => {
   Sound.click(); closeOverlay('done');
   if (L % PER_WORLD === 0) worldFinale(worldOf(L)); else { world = worldOf(L); goOn = true; show('map'); }
 };
+$('toWorld').onclick = () => { Sound.click(); closeOverlay('done'); world = worldOf(L); goOn = false; show('map'); };
 $('replay').onclick = () => { Sound.click(); closeOverlay('done'); pendingHop = 0; startLevel(L); if (screen === 'game') enter(); };
 /* Level 25 of a world: celebrate, then reveal and open the next world. */
 async function worldFinale(w) {
