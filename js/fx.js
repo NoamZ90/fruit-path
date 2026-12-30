@@ -3,10 +3,10 @@ const FX = (() => {
   const cv = document.getElementById('fx'), g = cv.getContext('2d');
   let w = 0, h = 0, parts = [], running = false, last = 0;
   const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-  function size() { const d = Math.min(2, devicePixelRatio || 1); w = cv.clientWidth; h = cv.clientHeight; cv.width = w * d; cv.height = h * d; g.setTransform(d, 0, 0, d, 0, 0); }
+  function size() { const d = Math.min(1.5, devicePixelRatio || 1); w = cv.clientWidth; h = cv.clientHeight; cv.width = w * d; cv.height = h * d; g.setTransform(d, 0, 0, d, 0, 0); }
   addEventListener('resize', size); size();
   const rnd = (a, b) => a + Math.random() * (b - a);
-  function add(p) { if (calm) return; parts.push(p); if (parts.length > 260) parts.splice(0, parts.length - 260); if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); } }
+  function add(p) { if (calm) return; parts.push(p); if (parts.length > 260) parts.splice(0, parts.length - 260); if (!running) { running = true; cv.style.visibility = ''; last = performance.now(); requestAnimationFrame(frame); } }
   function star(x, y, r) { g.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, q = i % 2 ? r * 0.28 : r; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.closePath(); g.fill(); }
   function frame(now) {
     const dt = Math.min(0.04, (now - last) / 1000); last = now; g.clearRect(0, 0, w, h);
@@ -23,7 +23,7 @@ const FX = (() => {
       else { g.save(); g.translate(p.x, p.y); g.rotate(p.spin * p.t); g.scale(1, Math.cos(p.t * p.flip)); g.fillRect(-p.r, -p.r * 0.6, p.r * 2, p.r * 1.2); g.restore(); }
     }
     g.globalAlpha = 1;
-    if (parts.length) requestAnimationFrame(frame); else running = false;
+    if (parts.length) requestAnimationFrame(frame); else { running = false; cv.style.visibility = 'hidden'; }
   }
   return {
     juice(x, y, color, n = 12) {
