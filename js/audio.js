@@ -136,7 +136,7 @@ const Sound = (() => {
       [0, 4, 7, 12, 16].forEach(n => tone(note(n), note(n), 1.1, 0.085, { type: 'triangle', at: 0.48, attack: 0.02 }));
     },
     star(i) { bell(note([7, 12, 16][i]), 0, 0.22, 0.8); noise(0.25, 0.05, 5000, 9000, { q: 2, attack: 0.02 }); tone(note([7, 12, 16][i]) / 2, note([7, 12, 16][i]), 0.1, 0.24); },
-    whoosh() { noise(0.75, 0.34, 260, 3400, { q: 0.7, attack: 0.3 }); noise(0.7, 0.2, 3600, 420, { q: 0.8, at: 0.42, attack: 0.12 }); tone(180, 620, 0.5, 0.07, { attack: 0.2 }); },
+    whoosh() { noise(0.42, 0.34, 260, 3400, { q: 0.7, attack: 0.15 }); noise(0.4, 0.2, 3600, 420, { q: 0.8, at: 0.24, attack: 0.07 }); tone(180, 620, 0.3, 0.07, { attack: 0.1 }); },
     portal() { noise(0.3, 0.07, 600, 5200); [0, 7, 12, 19, 24].forEach((n, i) => bell(note(n), i * 0.055, 0.07, 0.45)); },
     blaze() { noise(0.7, 0.22, 300, 2600, { q: 0.8, attack: 0.12 }); [-12, -5, 0, 3].forEach((n, i) => tone(note(n, 261.6), note(n, 261.6), 0.5, 0.13, { type: 'triangle', at: 0.16 + i * 0.07 })); },
     link() { noise(0.05, 0.1, 2500, 7000); noise(0.05, 0.08, 3000, 8000, { at: 0.09 }); [12, 19, 24].forEach((n, i) => bell(note(n), 0.08 + i * 0.06, 0.08, 0.5)); },
