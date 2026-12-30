@@ -211,7 +211,6 @@ function buildMap(waiting) {
   down.style.top = top + 'px';
   if (top + down.offsetHeight > row - 8) { if (clear + half <= view - 4) down.style.left = Math.min(view - half - 4, Math.max(mid, clear)) + side + 'px'; else down.style.top = row - 10 - down.offsetHeight + 'px'; }
   up.style.left = Math.min(view - up.offsetWidth / 2 - 8, Math.max(up.offsetWidth / 2 + 8, W.exit[0] * k - side)) + side + 'px';
-  const ends = $('mapEnds'), under = ends.querySelector('img'); ends.style.setProperty('--zoom', W.zoom); if (under.getAttribute('src') !== W.art[W.art.length - 1]) under.src = W.art[W.art.length - 1]; ends.querySelector('i').style.backgroundImage = `url(${W.art[0].replace('-0.', '-sky.')})`; mapEnd = sc.scrollHeight - sc.clientHeight;
   const m = $('marker'), lift = W.node * 9.6 * 0.38, put = p => { m.style.left = p.x / 9.6 + '%'; m.style.top = (p.y - lift) / W.h * 100 + '%'; }, look = (y, at = 0.55) => { sc.scrollTop = Math.max(0, sky + y * k - sc.clientHeight * at); }, on = W.on;
   put(on(W.at[ci])); const last = cameFrom && worldOf(cameFrom) === w ? cameFrom - firstOf(w) : -1;
   if (last >= 0) look(W.spots[last][1], 0.5); else look(done && ready ? W.exit[1] + 200 : on(W.at[ci]).y);
@@ -221,10 +220,6 @@ function buildMap(waiting) {
   }
   pendingHop = 0; watchMoving(); if (!waiting) fetchAhead();
 }
-/* Pulled past the end, the map springs back; meanwhile the mirrored ground (or sky) behind it stays glued to its edge. Where a browser does not tell how far it was pulled, a good piece of it shows all the same. */
-let mapEnd = 0;
-$('mapScroll').addEventListener('scroll', () => { const y = $('mapScroll').scrollTop; if (y >= 0 && y <= mapEnd) return; const [sky, ground] = $('mapEnds').children;
-  if (y < 0) sky.style.transform = `translateY(${-y}px) scaleY(-1)`; else ground.style.transform = `translateY(${mapEnd - y}px) scaleY(-1)`; }, { passive: true });
 let hopFollow = true;                                                    // the map follows the marker until the player touches it
 ['touchstart', 'wheel', 'pointerdown'].forEach(e => $('mapScroll').addEventListener(e, () => { hopFollow = false; }, { passive: true }));
 const nudge = el => { Sound.error(); gsap.fromTo(el, { x: -6 }, { x: 0, duration: 0.5, ease: 'elastic.out(2,.25)', clearProps: 'transform' }); };
