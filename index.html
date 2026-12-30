@@ -83,7 +83,7 @@
     <div class="tools">
       <button class="btn lav" id="undo"><svg><use href="#i-undo"/></svg>Undo</button>
       <button class="btn honey" id="hint"><svg><use href="#i-bulb"/></svg>Hint<b class="badge" id="hintLeft">3</b></button>
-      <button class="btn lav" id="lock" aria-pressed="false" aria-label="Lock. Drag it onto a fruit you are sure of, and Restart will leave that fruit in its place"><svg><use href="#i-padlock"/></svg><span><small>drag to</small>Lock fruit</span></button>
+      <button class="btn lav" id="lock" hidden aria-pressed="false" aria-label="Lock. Drag it onto a fruit you are sure of, and Restart will leave that fruit in its place"><svg><use href="#i-padlock"/></svg><span><small><i>d</i><i>r</i><i>a</i><i>g</i><i></i><i>t</i><i>o</i></small>Lock fruit</span></button>
       <button class="btn coral" id="restart"><svg><use href="#i-restart"/></svg>Restart</button>
     </div>
     <div id="tray" aria-label="Fruit tray"></div>
@@ -102,6 +102,7 @@
       <label class="set toggle voiceRow" for="talk"><span>Announcer</span><input type="checkbox" id="talk"><i></i></label>
       <label class="set toggle" for="mute"><span>Mute everything</span><input type="checkbox" id="mute"><i></i></label>
       <label class="set toggle" for="vib"><span>Vibration</span><input type="checkbox" id="vib"><i></i></label>
+      <label class="set toggle" for="lockOn"><span>Fruit lock tool</span><input type="checkbox" id="lockOn"><i></i></label>
       <div class="shareRow"><claude-share></claude-share></div>
       <a class="link" href="privacy.html" target="_blank" rel="noopener">Privacy and contact</a>
       <button class="link" id="reset">Erase progress</button>

@@ -298,7 +298,7 @@ function startLevel(l) {
   if (!check.ok) { console.error('Level ' + l, check.errors); return; }     // an unsolvable board is never shown
   L = l; lv = def; n = def.cells.length; world = worldOf(l); setMood(world); ({ way: adj, touch } = E.maps(def)); mate = E.partners(n, def.links); $('levelName').textContent = 'Level ' + l; $('game').classList.toggle('hard', SUPER_HARD.includes(l)); $('blaze').hidden = true;
   Sound.hush(); unshout(); const kept = keptBoard(l, def); back = !!kept; count = { hints: kept ? kept.hints || 0 : 0, wrong: kept ? kept.wrong || 0 : 0 }; backing = !!(kept && kept.backing); seconds = kept ? kept.seconds || 0 : 0; $('game').hidden = false;
-  $('lock').hidden = teaching(); resetBoard(kept); show('game', () => { layout(); enter(); });
+  showLock(); resetBoard(kept); show('game', () => { layout(); enter(); });
   layout(); comeIn();
 }
 /* a level comes in as one: tiles, gates, fruits and the tray together, while the screen fades in */
@@ -309,7 +309,7 @@ function comeIn() {
 }
 let back = false;                                                         // this level was left half-way and is open again
 function resetBoard(kept) {
-  pos = new Array(n).fill(-1); lv.fixed.forEach(f => { pos[f] = lv.solution[f]; }); if (kept) pos = kept.pos.slice(); locks = new Set(kept ? kept.locks : []); loose = new Set(); arm(false);
+  pos = new Array(n).fill(-1); lv.fixed.forEach(f => { pos[f] = lv.solution[f]; }); if (kept) pos = kept.pos.slice(); locks = new Set(kept && lockOn() ? kept.locks : []); loose = new Set(); arm(false);
   history = kept ? kept.history : []; combo = streak = 0; owed = null; selected = -1; hinted = kept && kept.hinted || null; busy = false; linkSeen = {}; stopHand();
   const B = $('board'); B.innerHTML = ''; tiles = []; pieces = [];
   const order = lv.cells.map((c, i) => i).sort((a, b) => lv.cells[a][1] - lv.cells[b][1]);
@@ -494,11 +494,11 @@ function chainUp(f) {
 
 /* ---------- Portals (level 126 and up) ----------
    Two gates, each on one edge of a tile. The path may go on from the tile of one gate to the tile of the other, as if they touched.
-   A gate is a glowing side of its own tile: dark along the outer edge, brighter towards its tile, and its light falls onto that tile alone. A gate between two tiles closes that edge. Everything is drawn from `pos`, like the pairs. */
+   A gate is a glowing side of its own tile. Light falls out of it onto that tile alone, so that everybody sees which way it faces. A gate between two tiles closes that edge. Everything is drawn from `pos`, like the pairs. */
 const PORTS = [['#dcb0fc', '#a86fe0', 'purple'], ['#ffc08a', '#ee9140', 'orange'], ['#9dd5fe', '#4ea6ec', 'blue']];
 const heading = d => { const [q, r] = E.DIRS[d]; return [q + r / 2, r * 0.866]; }, gateAt = ([c, d]) => { const [x, y] = centre(c), [a, b] = heading(d); return [x + a / 2, y + b / 2]; }, mouth = e => { const g = gateAt(e), c = centre(e[0]); return g.map((v, k) => v + (c[k] - v) * 0.3); };      // where the path ends, just inside the gate
 /* A gate is one side of its tile in another colour: it covers the rim between two corners. (x, y) is the middle of that edge, and the tile lies towards `turn` degrees. */
-const gate = ([x, y], turn, i, on) => `<g class="pgate${on ? ' on' : ''}" data-port="${i}" transform="translate(${x} ${y}) rotate(${turn})"><g class="ring"><image class="halo" href="img/gate${i}-glow.webp" x="-.578" y="-.7" width="1.3" height="1.4" style="animation-delay:${-0.7 * i}s"/><image class="rim" href="img/gate${i}.webp" x="-.02" y="-.3" width=".19" height=".6" preserveAspectRatio="none"/></g></g>`;
+const gate = ([x, y], turn, i, on) => `<g class="pgate${on ? ' on' : ''}" data-port="${i}" transform="translate(${x} ${y}) rotate(${turn})"><g class="ring"><image class="halo" href="img/gate${i}-glow.webp" x="-.12" y="-.7" width="1.3" height="1.4" style="animation-delay:${-0.7 * i}s"/><image class="rim" href="img/gate${i}.webp" x="0" y="-.3" width=".144" height=".6" preserveAspectRatio="none"/></g></g>`;
 function drawPortals() {
   if (!W1 || !$('gates')) return; let h = '';
   lv.portals.forEach((p, i) => {
@@ -617,7 +617,7 @@ $('restart').onclick = () => {
   if (busy || drag) return; if (locks.size) return restartLocked(); const any = history.length; Sound.undo(); count = { hints: 0, wrong: 0 }; backing = false; seconds = 0; back = false; coach(''); resetBoard();      // a clean start: three stars are possible again
   layout();
   gsap.from(pieces.filter(Boolean), { scale: 0, duration: 0.45, stagger: 0.05, ease: 'back.out(2)', clearProps: 'transform' }); learn(500);
-  if (any && !teaching() && !told) { told = true; coach('Sure of a fruit? Drag the lock onto it, and Restart will leave it in its place.', 6); }
+  if (any && lockOn() && !teaching() && !told) { told = true; coach('Sure of a fruit? Drag the lock onto it, and Restart will leave it in its place.', 6); }
 };
 /* ---------- The lock ----------
    A lock holds a fruit where the player put it. It says nothing about whether that is right. It holds on to its tile like a clue does, and Restart
@@ -627,6 +627,10 @@ let locks = new Set(), loose = new Set(), armed = false, key = null, told = fals
 const PAD = '<svg class="pad" aria-hidden="true"><use href="#i-padlock"/></svg>', held = but => [...lv.fixed, ...locks, ...loose].filter(f => f !== but);
 /* the locks lie over everything else on the board, so that no chain or number covers one */
 function drawPads() { if ($('pads') && W1) $('pads').innerHTML = [...locks].map(f => PAD.replace('<svg ', `<svg data-fruit="${f}" style="font-size:${W1}px;${spotOf(...centre(pos[f]))}" `)).join(''); }
+/* The lock is an extra: it is in the tools only for those who switch it on in the settings of their phone. Switched off, it lets go of every fruit, and each stays where it is. */
+const LOCKING = 'fruitpath.lock', lockOn = () => { try { return localStorage.getItem(LOCKING) === '1'; } catch (e) { return false; } };
+function showLock() { const on = lockOn() && !teaching(); $('lock').hidden = !on; $('lock').parentNode.classList.toggle('four', on); }
+$('lockOn').onchange = e => { try { localStorage.setItem(LOCKING, e.target.checked ? '1' : '0'); } catch (x) { /* storage blocked */ } e.target.checked = lockOn(); Sound.click(); showLock(); if (!lockOn() && lv && pos) { arm(false); locks.forEach(f => loose.add(f)); locks.clear(); if (screen === 'game' && !busy) refresh(); } };
 function arm(on) { armed = on; $('lock').classList.toggle('on', on); $('lock').setAttribute('aria-pressed', on); }
 /* Once its lock is open, a fruit that no path joins to a clue (after a Restart) still stays where it is until the player moves it. `loose` holds one fruit of every such run. */
 function settle() { const was = [...loose].filter(f => pos[f] >= 0); loose = new Set(); for (let u; (u = E.unsupported(pos, held())).length;) loose.add(was.find(f => u.includes(f)) ?? u[0]); }
@@ -923,7 +927,7 @@ $('unlockStay').onclick = () => { Sound.click(); closeOverlay('unlocked'); };
 
 /* ---------- settings ---------- */
 const SLIDERS = [['volMusic', 'music'], ['volSfx', 'sfx'], ['volVoice', 'voice']];
-function syncSettings() { SLIDERS.forEach(([i, k]) => { $(i).value = save[k] * 100; $(i).style.setProperty('--v', save[k] * 100 + '%'); }); $('mute').checked = save.mute; $('talk').checked = save.talk; $('volVoice').disabled = !save.talk; $('vib').checked = save.vib; $('reset').textContent = 'Erase progress'; }
+function syncSettings() { SLIDERS.forEach(([i, k]) => { $(i).value = save[k] * 100; $(i).style.setProperty('--v', save[k] * 100 + '%'); }); $('mute').checked = save.mute; $('talk').checked = save.talk; $('volVoice').disabled = !save.talk; $('vib').checked = save.vib; $('lockOn').checked = lockOn(); $('reset').textContent = 'Erase progress'; }
 SLIDERS.forEach(([i, k]) => { $(i).oninput = e => { save[k] = e.target.value / 100; e.target.style.setProperty('--v', e.target.value + '%'); applySound(); }; $(i).onchange = () => { store(); if (k === 'sfx') Sound.pop(2); if (k === 'voice') Sound.say('good', { delay: 0, must: true }); }; });
 $('talk').onchange = e => { save.talk = e.target.checked; $('volVoice').disabled = !save.talk; store(); applySound(); Sound.click(); if (save.talk) Sound.say('good', { must: true }); else Sound.hush(); };
 $('mute').onchange = e => { save.mute = e.target.checked; store(); applySound(); Sound.click(); };
