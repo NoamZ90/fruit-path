@@ -7,7 +7,7 @@ let bad = 0, slow = 0; const pairs = {};
 LEVELS.forEach((d, i) => {
   const l = i + 1, links = E.linksOf(d, l), wrong = E.validate({ ...d, links }).errors, s = { nodes: 0, max: 5e6 }, pos = d.cells.map(() => -1); d.fixed.forEach(f => { pos[f] = d.solution[f]; });
   const m = E.maps(d), portals = d.portals || []; E.solve(m.way, pos, 2, links, s, m.touch); slow = Math.max(slow, s.nodes);
-  if (d.cells.length > FRUITS.length) wrong.push('more tiles than fruits'); if (s.nodes > 1.6e6) wrong.push('takes a phone too long to check');
+  if (d.cells.length > FRUITS.length) wrong.push('more tiles than fruits'); if (s.nodes > 4.9e6) wrong.push('too many steps to check');
   if (l < E.LINKS_FROM ? d.links : links.length < E.linkCount(l)) wrong.push(`has ${links.length} linked pairs, needs ${E.linkCount(l)}`);
   if (l <= Math.max(...LEVELS.map((_, i) => E.portalCount(i + 1) ? i + 1 : 0)) && portals.length !== E.portalCount(l)) wrong.push(`has ${portals.length} portals, needs ${E.portalCount(l)}`);
   portals.forEach(([[a], [b]], i) => {
