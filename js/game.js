@@ -368,7 +368,7 @@ function blaze() {
 function tip(l) {                                                         // the first time a fruit appears, it is introduced
   const had = LEVELS[l - 2].cells.length, now = LEVELS[l - 1].cells.length, add = FRUITS.slice(had, now).map(f => f.name);
   const best = Math.max(...LEVELS.slice(0, l - 1).map(v => v.cells.length)), hi = now > best && add.length ? `New fruit${add.length > 1 ? 's' : ''}: ${add.join(' and ')}!` : '';
-  const tied = E.linksOf(LEVELS[l - 1], l); return [hi, SUPER_HARD.includes(l) && 'The hardest level of this world. Take your time!', COACH[l], tied.length && `Linked: ${tied.map(p => p.map(nameOf).join(' + ')).join(', ')}.`].filter(Boolean).join(' ');
+  const tied = E.linksOf(LEVELS[l - 1], l); return [hi, SUPER_HARD.includes(l) && 'A super hard level. Take your time!', COACH[l], tied.length && `Linked: ${tied.map(p => p.map(nameOf).join(' + ')).join(', ')}.`].filter(Boolean).join(' ');
 }
 /* Levels 1 and 2 teach the game. A card explains the goal, every fruit wears its first letter, and the next fruit, the fruits it has to touch
    and the tiles it may stand on light up. Level 1 shows each move with a hand; level 2 leaves the choice to the player. */

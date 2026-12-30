@@ -270,8 +270,8 @@ button.ribbon{height:50px;font-size:18px;align-content:center;gap:2px}button.rib
 #game.hard #tray{background:linear-gradient(#fff4ef,#ffc9bd);box-shadow:inset 0 0 0 3px #fff,inset 0 -6px 0 #f2a596,0 6px 0 #b23a5c,0 12px 18px #3a245a40}
 #blaze{position:absolute;inset:0;z-index:8;display:grid;place-content:center;justify-items:center;pointer-events:none}#blaze[hidden]{display:none}#blaze img,#blaze b{grid-area:1/1;align-self:center}#blaze img{width:min(92vw,400px)}#blaze b{position:relative;text-align:center;font:400 clamp(46px,15vw,76px)/.92 Titan,sans-serif;color:#fff;-webkit-text-stroke:10px #c41f49;paint-order:stroke fill;filter:drop-shadow(0 5px 0 #7d0f33)}
 .node.hard{--a:#ffb27a;--b:#e2304f;--c:#8f1539;--i:#fff}.node.hard .disc{text-shadow:0 2px 0 #8f1539}.node.hard.locked{--a:#dcb9c6;--b:#a9607c;--c:#6f2f4b}.node.hard{z-index:1}
-/* a ring of thorns grows around the button */
-.node .hot{position:absolute;left:-33.4%;top:-32%;width:164%;height:164%;max-width:none;pointer-events:none}
+/* thorns and roses grow out from behind the button, close to its edge */
+.node.hard{isolation:isolate}.node .hot{position:absolute;z-index:-1;left:-26%;top:-23.5%;width:151%;height:151%;max-width:none;pointer-events:none}
 /* Portals. --p is the colour of the portal */
 #gates{position:absolute;left:0;top:0;z-index:3;overflow:visible;pointer-events:none}
 /* both gates of a portal breathe together, every portal in its own time */
