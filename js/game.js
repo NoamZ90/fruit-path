@@ -338,7 +338,7 @@ function startLevel(l) {
   if (!check.ok) { console.error('Level ' + l, check.errors); return; }     // a broken board is never shown
   L = l; lv = def; n = def.cells.length; world = worldOf(l); setMood(world); ({ way: adj, touch } = E.maps(def)); mate = E.partners(n, def.links); $('levelName').textContent = 'Level ' + l; $('game').classList.toggle('hard', SUPER_HARD.includes(l)); $('blaze').hidden = true;
   Sound.hush(); unshout(); const kept = keptBoard(l, def); back = !!kept; count = { hints: kept ? kept.hints || 0 : 0, wrong: kept ? kept.wrong || 0 : 0 }; backing = !!(kept && kept.backing); seconds = kept ? kept.seconds || 0 : 0; $('game').hidden = false;
-  showLock(); showBadges(); resetBoard(kept); toDeal = !kept && DEALT.includes(l); if (toDeal) hideClues(); show('game', () => { fit(); enter(); });
+  showLock(); showBadges(); resetBoard(kept); toDeal = !kept && !calm; if (toDeal) hideClues(); show('game', () => { fit(); enter(); });
   fit(); comeIn();
 }
 /* a level comes in as one: tiles, gates, fruits and the tray together, while the screen fades in */
@@ -351,7 +351,7 @@ let back = false;                                                         // thi
 function resetBoard(kept) {
   pos = new Array(n).fill(-1); lv.fixed.forEach(f => { pos[f] = lv.solution[f]; }); if (kept) pos = kept.pos.slice(); locks = new Set(kept && lockOn() ? kept.locks : []); loose = new Set(); arm(false);
   history = kept ? kept.history : []; combo = streak = 0; owed = null; selected = -1; hinted = kept && kept.hinted || null; busy = false; linkSeen = {}; stopHand();
-  const B = $('board'); B.innerHTML = ''; laid = ''; tiles = []; pieces = [];
+  const B = $('board'); B.classList.remove('dealing'); B.innerHTML = ''; laid = ''; tiles = []; pieces = [];
   const order = lv.cells.map((c, i) => i).sort((a, b) => lv.cells[a][1] - lv.cells[b][1]);
   order.forEach(i => {
     const t = document.createElement('button'); t.className = 'tile'; t.dataset.cell = i;
@@ -414,30 +414,40 @@ async function unlockFruits(l) {
     gsap.to(lock, { y: calm ? 0 : 90, rotation: calm ? 0 : 28, opacity: 0, duration: 0.4, ease: 'power2.in' }); gsap.set(bright, { autoAlpha: 1 }); gsap.set(dark, { autoAlpha: 0 }); gsap.fromTo(bright, { scale: 0.8 }, { scale: 1, duration: 0.7, ease: 'elastic.out(1.2,.45)' });
     gsap.to(beams, { autoAlpha: 1, duration: 0.3 }); if (!calm) gsap.fromTo(beams, { rotation: 0 }, { rotation: 40, duration: 3, ease: 'none' }); gsap.fromTo(text, { autoAlpha: 0, y: 14 }, { autoAlpha: 1, y: 0, duration: 0.3, delay: 0.08, ease: 'back.out(2)' });
     await pause(1.2); if (!here()) break;
-    const to = local(pos[f] >= 0 ? pieces[f] : slots[f].querySelector('.pic')), from = local(spot), s = to.w / from.w; gsap.to([beams, text], { autoAlpha: 0, duration: 0.15 }); if (f === newFruits(l).pop()) gsap.to(veil, { opacity: 0, duration: 0.35 });
+    const to = local(pos[f] >= 0 && !toDeal ? pieces[f] : slots[f].querySelector('.pic')), from = local(spot), s = to.w / from.w; gsap.to([beams, text], { autoAlpha: 0, duration: 0.15 }); if (f === newFruits(l).pop()) gsap.to(veil, { opacity: 0, duration: 0.35 });
     gsap.to(bright, calm ? { autoAlpha: 0, duration: 0.3 } : { x: to.x - from.x, y: to.y - from.y, scale: s, duration: 0.4, ease: 'power2.in' }); await pause(0.4); if (here()) { Sound.pop(3); if (!calm) FX.sparkle(to.x, to.y, 10); }
   }
   o.hidden = true; o.onpointerdown = null; if (L === l && screen === 'game') { busy = false; return true; } return false;
 }
-/* The board starts empty, and the clues fly in from the tray, one after the other. On trial in one level. */
-const DEALT = [23]; let toDeal = false;
-function hideClues() { lv.fixed.forEach(f => { pieces[f].style.visibility = 'hidden'; tiles[pos[f]].classList.remove('full', 'fixed'); slots[f].classList.remove('used'); }); }
+/* Every level starts empty. A quarter of a second later its clues fly in from the tray, one close behind the other, and its portals pop up on their edges.
+   All places are measured and all pictures made ready before the first one moves, and every flight is one order to the browser: moved by script, frame by frame, they stuttered on a phone. */
+let toDeal = false;
+function hideClues() { $('board').classList.add('dealing'); lv.fixed.forEach(f => { tiles[pos[f]].classList.remove('full', 'fixed'); slots[f].classList.remove('used'); }); slots.forEach(s => s.classList.remove('call')); }
 async function dealClues(l) {
-  toDeal = false; busy = true; const here = () => L === l && screen === 'game', all = [...lv.fixed].sort((a, b) => a - b), board = pieces; coach(''); await wait(0.25);
-  const flights = all.map(async (f, i) => {
-    await wait(i * 0.17); if (!here() || pieces !== board) return; const p = pieces[f], t = tiles[pos[f]], a = local(slots[f].querySelector('.pic')), b = local(p);
-    const m = new Image(); m.src = src(f); m.alt = ''; m.style.width = b.w + 'px'; $('fxFruit').append(m); slots[f].classList.add('used'); Sound.swish(i);
-    const o = { t: 0 }, lean = b.x > a.x ? 1 : -1, put = () => { const k = o.t, x = a.x + (b.x - a.x) * k + lean * 46 * Math.sin(Math.PI * k), y = a.y + (b.y - a.y) * k, s = a.w / b.w + (1 - a.w / b.w) * k + 0.35 * Math.sin(Math.PI * k); m.style.transform = `translate(${x - b.w / 2}px,${y - b.w / 2}px) rotate(${lean * 24 * Math.sin(Math.PI * k)}deg) scale(${s})`; }; put();
-    await gsap.to(o, { t: 1, duration: calm ? 0.01 : 0.4, ease: 'power2.inOut', onUpdate: put }); m.remove(); if (!here() || pieces !== board) return;
-    p.style.visibility = ''; t.classList.add('full', 'fixed'); Sound.pop(i); buzz(10); FX.sparkle(b.x, b.y, 9, '#ffe99a', 60);
-    if (!calm) { gsap.fromTo(t, { y: 7 }, { y: 0, duration: 0.6, ease: 'elastic.out(1.4,.35)', clearProps: 'transform' }); gsap.fromTo(p.firstChild, { scaleX: 1.28, scaleY: 0.7, transformOrigin: '50% 90%' }, { scaleX: 1, scaleY: 1, duration: 0.65, ease: 'elastic.out(1.2,.35)', clearProps: 'transform' }); }
+  toDeal = false; busy = true; const board = pieces, B = $('board'), here = () => L === l && screen === 'game' && pieces === board, from = performance.now(); coach('');
+  const m = [...lv.fixed].sort((a, b) => a - b).map(f => { const i = new Image(); i.src = src(f); i.alt = ''; i.className = 'dealt'; $('fxFruit').append(i); return { f, i }; });
+  const done = () => { m.forEach(o => o.i.remove()); };
+  await Promise.race([Promise.all(m.map(o => o.i.decode().catch(() => {}))), wait(0.6)]); await wait(Math.max(0.02, 0.25 - (performance.now() - from) / 1000)); if (!here()) { done(); return false; }
+  m.forEach(o => { o.a = local(slots[o.f].querySelector('.pic')); o.b = local(pieces[o.f]); });
+  const N = 24, soft = gsap.parseEase('power2.inOut'), long = 430, gap = 110;
+  const flights = m.map(({ f, i, a, b }, k) => {
+    const lean = b.x > a.x ? 1 : -1, small = a.w / b.w; i.style.width = b.w + 'px';
+    const path = Array.from({ length: N + 1 }, (_, j) => { const t = soft(j / N), arc = Math.sin(Math.PI * t); return { transform: `translate3d(${(a.x + (b.x - a.x) * t + lean * 46 * arc - b.w / 2).toFixed(2)}px,${(a.y + (b.y - a.y) * t - b.w / 2).toFixed(2)}px,0) rotate(${(lean * 24 * arc).toFixed(2)}deg) scale(${(small + (1 - small) * t + 0.3 * arc).toFixed(4)})` }; });
+    i.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1, delay: k * gap, fill: 'both' }); Sound.swish(k, k * gap / 1000); setTimeout(() => { if (here()) slots[f].classList.add('used'); }, k * gap);
+    return i.animate(path, { duration: long, delay: k * gap, fill: 'both' }).finished.then(() => {
+      if (!here()) return; const p = pieces[f], t = tiles[pos[f]]; p.classList.add('here'); t.classList.add('full', 'fixed'); i.style.visibility = 'hidden'; Sound.pop(k); buzz(10);
+      p.firstChild.animate([{ transform: 'scale(1.26,.72)' }, { transform: 'scale(.92,1.1)', offset: 0.35 }, { transform: 'scale(1.04,.97)', offset: 0.65 }, { transform: 'none' }], { duration: 420, easing: 'ease-out' });
+      t.animate([{ transform: 'translateY(6px)' }, { transform: 'translateY(-2px)', offset: 0.45 }, { transform: 'none' }], { duration: 360, easing: 'ease-out' });
+    }).catch(() => {});
   });
-  await Promise.all(flights); if (!here() || pieces !== board) return false; busy = false; refresh(); return true;
+  const rings = [...B.querySelectorAll('#gates .ring')].map((r, k) => r.animate([{ transform: 'scale(0)', opacity: 0 }, { transform: 'scale(1.35)', opacity: 1, offset: 0.55 }, { transform: 'scale(.92)', opacity: 1, offset: 0.8 }, { transform: 'scale(1)', opacity: 1 }], { duration: 460, delay: Math.floor(k / 2) * 130, easing: 'ease-out', fill: 'both' })); if (rings.length) Sound.portal();
+  await Promise.all([...flights, ...rings.map(r => r.finished.catch(() => {}))]); done(); if (!here()) return false;
+  B.classList.remove('dealing'); rings.forEach(r => r.cancel()); busy = false; refresh(); [B.querySelector('.path'), $('links'), $('linksLow')].forEach(e => e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250 })); return true;
 }
 async function enter() {
   if (L > 1 && !back && !drag && save.unlocked === L && !save.stars[L] && newFruits(L).length && !await unlockFruits(L)) return;
+  const l = L; if (!back && SUPER_HARD.includes(L)) { blaze(); if (toDeal) { busy = true; await wait(1.5); if (L !== l || screen !== 'game') return; } }
   if (toDeal && !await dealClues(L)) return;
-  if (!back && SUPER_HARD.includes(L)) blaze();
   if (back) { coach('Your fruits are where you left them.', 4); learn(1200); }
   else if (HOW[L]) { coach(''); setTimeout(() => { if (screen === 'game' && HOW[L] && $('howto').hidden) explain(); }, 700); } else { coach(tip(L), 9); if (lv.links.length) setTimeout(showPairs, 1500); }
 }
@@ -856,16 +866,16 @@ async function win() {
   busy = true; coach(''); $('pads').innerHTML = ''; setCheer(Math.max(0, cheerIn() - 1)); const level = L; earned = E.stars({ ...count, seconds, tiles: n });
   const best = Purse.best(save, level), before = Purse.coins(save); save.stars[level] = Math.max(save.stars[level] || 0, earned); save.paid[level] = Math.max(best, earned);   // only stars above the best ever pay
   const gain = Purse.coins(save) - before, first = save.unlocked === level; if (first) save.unlocked = level + 1; store(); pendingHop = level;
-  /* the very first level takes its time: letter after letter grows with its fruit, so that the player sees what the order was */
-  const slow = level === 1, pace = slow ? 1.9 : 1; await wait(slow ? 0.6 : 0.25); const step = slow ? 0.62 : Math.min(0.104, 1.03 / n);                         // the fruits light up along the path in a second at most, however long it is
+  /* the first two levels take their time: letter after letter grows with its fruit, so that the player sees what the order was */
+  const slow = [0, 0.8, 0.68][level] || 0, pace = slow ? 1.9 * slow : 1; await wait(slow ? 0.6 * slow : 0.25); const step = slow ? 0.62 * slow : Math.min(0.104, 1.03 / n);                         // the fruits light up along the path in a second at most, however long it is
   for (let f = 0; f < n; f++) {
     if (!busy || L !== level || screen !== 'game') return;
     const p = local(pieces[f]); Sound.glow(f); FX.sparkle(p.x, p.y, 8, '#fff7b0', 50);
-    gsap.timeline().to(pieces[f], { y: -W1 * 0.24, scale: 1.24, duration: slow ? 0.24 : 0.15, ease: 'power2.out' }).to(pieces[f], { y: 0, scale: 1, duration: slow ? 0.6 : 0.5, ease: 'bounce.out' });
-    if (slow) { coach(pos.slice(0, f + 1).map((_, i) => letter(i)).join(' → ')); pieces[f].style.zIndex = 5; gsap.timeline().to(pieces[f].querySelectorAll('.abc'), { scale: 2, duration: 0.24, ease: 'back.out(2.5)' }).to(pieces[f].querySelectorAll('.abc'), { scale: 1.35, duration: 0.45, ease: 'power2.inOut' }, '+=0.2'); }
+    gsap.timeline().to(pieces[f], { y: -W1 * 0.24, scale: 1.24, duration: slow ? 0.24 * slow : 0.15, ease: 'power2.out' }).to(pieces[f], { y: 0, scale: 1, duration: slow ? 0.6 * slow : 0.5, ease: 'bounce.out' });
+    if (slow) { coach(pos.slice(0, f + 1).map((_, i) => letter(i)).join(' → ')); pieces[f].style.zIndex = 5; gsap.timeline().to(pieces[f].querySelectorAll('.abc'), { scale: 2, duration: 0.24 * slow, ease: 'back.out(2.5)' }).to(pieces[f].querySelectorAll('.abc'), { scale: 1.35, duration: 0.45 * slow, ease: 'power2.inOut' }, '+=' + 0.2 * slow); }
     await wait(step);
   }
-  await wait(slow ? 1.1 : 0.2); if (!busy || L !== level || screen !== 'game') return;
+  await wait(slow ? 1.1 * slow : 0.2); if (!busy || L !== level || screen !== 'game') return;
   Sound.win(); FX.confetti(level % PER_WORLD ? 80 : 140); buzz([20, 50, 20, 50, 40]);
   $('winTitle').textContent = SUPER_HARD.includes(level) ? 'Super hard? Done!' : ['', 'Path complete!', 'Lovely path!', 'Perfect path!'][earned];
   $('winText').textContent = earned === 3 ? `Level ${level} finished with all three stars.` : earned === 2 ? 'Fewer wrong turns will earn the third star.' : 'You made it through. Replay any time for more stars.';

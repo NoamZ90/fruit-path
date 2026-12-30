@@ -293,6 +293,7 @@ button.ribbon{height:50px;font-size:18px;align-content:center;gap:2px}button.rib
 .node.hard{--a:#ffb27a;--b:#e2304f;--c:#8f1539;--i:#fff}.node.hard .disc{text-shadow:0 2px 0 #8f1539}.node.hard.locked{--a:#dcb9c6;--b:#a9607c;--c:#6f2f4b}.node.hard{z-index:1}
 /* a whole ring of thorns lies close around the button; the button itself stays uncovered */
 .node.hard{isolation:isolate}.node.hard.locked .disc{opacity:1}.node .hot{position:absolute;z-index:-1;left:-38.5%;top:-34%;width:172%;height:172%;max-width:none;pointer-events:none}
+#fxFruit .dealt{filter:none;opacity:0}#board.dealing .piece:not(.here),#board.dealing>.path,.dealing #links,.dealing #linksLow{visibility:hidden}.dealing #gates .ring{opacity:0}.dealing .halo{animation:none!important}
 /* Portals. --p is the colour of the portal */
 #gates{position:absolute;left:0;top:0;z-index:3;overflow:visible;pointer-events:none}
 /* both gates of a portal breathe together, every portal in its own time */
