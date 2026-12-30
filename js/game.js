@@ -59,7 +59,7 @@ function show(to, after) {
   gsap.set(b, { zIndex: 2 }); gsap.set(a, { zIndex: 1 });
   /* A plain fade. Nothing is scaled, because a phone would have to draw the whole long map again for that; and what moves by itself holds still meanwhile. */
   still(true); let gone = false; const fade = () => { if (gone || screen !== to) return; gone = true;
-    gsap.fromTo(b, { opacity: 0 }, { opacity: 1, duration: 0.3, ease: 'power1.out', clearProps: 'opacity,willChange', onComplete() { still(false); if (screen === to) { a.hidden = true; after && after(); if (to === 'menu') later(layOut, 1.2); } } }); };
+    gsap.fromTo(b, { opacity: 0 }, { opacity: 1, duration: 0.3, ease: 'power1.out', clearProps: 'opacity,willChange', onComplete() { still(false); if (screen === to) { a.hidden = true; after && after(); if (to === 'map' && hop) { const h = hop; hop = null; h(); } if (to === 'menu') later(layOut, 1.2); } } }); };
   gsap.set(b, { opacity: 0, willChange: 'opacity' }); if (to === 'map') whenDrawn().then(fade); else fade();
 }
 /* Holds the moving parts of the map and the board still. The animations themselves are told, not a style rule: a rule for "everything" made the phone work out the looks of the whole game anew, twice for every change of screen. */
@@ -214,12 +214,19 @@ function buildMap(waiting) {
   const m = $('marker'), lift = W.node * 9.6 * 0.38, put = p => { m.style.left = p.x / 9.6 + '%'; m.style.top = (p.y - lift) / W.h * 100 + '%'; }, look = (y, at = 0.55) => { sc.scrollTop = Math.max(0, sky + y * k - sc.clientHeight * at); }, on = W.on;
   put(on(W.at[ci])); const last = cameFrom && worldOf(cameFrom) === w ? cameFrom - firstOf(w) : -1;
   if (last >= 0) look(W.spots[last][1], 0.5); else look(done && ready ? W.exit[1] + 200 : on(W.at[ci]).y);
-  if (pendingHop && ci > 0 && !done) {            // walk the marker from the finished level to the new one
-    const a = W.at[ci - 1], b = W.at[ci], o = { l: a }; hopFollow = true; put(on(a)); look(on(a).y);
-    gsap.to(o, { l: b, duration: 1.1, delay: 0.45, ease: 'power1.inOut', onUpdate() { if (!m.isConnected) return; const q = on(o.l); put(q); if (hopFollow) look(q.y); }, onComplete() { const nn = el.querySelector('.node.now'); if (!nn || screen !== 'map') return; Sound.pop(3); gsap.fromTo(nn, { scale: 0.7 }, { scale: 1, duration: 0.7, ease: 'elastic.out(1.2,.4)', clearProps: 'scale' }); const r = local(nn); FX.sparkle(r.x, r.y, 16); } });
+  /* From the finished level to the next one: the marker walks over, and then the next level opens by itself (goOn). It starts when the map has faded in. */
+  hop = null; const from = pendingHop - firstOf(w), dest = from + 1;
+  if (pendingHop && from >= 0 && dest < PER_WORLD && pendingHop < save.unlocked) {
+    const o = { l: W.at[from] }; hopFollow = true; put(on(o.l)); look(on(o.l).y, 0.5);
+    hop = () => gsap.to(o, { l: W.at[dest], duration: 0.6, ease: 'power1.inOut', onUpdate() { if (!m.isConnected) return; const q = on(o.l); put(q); if (hopFollow) look(q.y, 0.5); }, onComplete() {
+      const nn = el.querySelector(`[data-level="${firstOf(w) + dest}"]`); if (!m.isConnected || !nn || screen !== 'map') return;
+      Sound.pop(3); gsap.fromTo(nn, { scale: 0.7 }, { scale: 1, duration: 0.7, ease: 'elastic.out(1.2,.4)', clearProps: 'scale' }); const r = local(nn); FX.sparkle(r.x, r.y, 16);
+      later(() => { if (goOn && screen === 'map' && !trip && m.isConnected) { goOn = false; startLevel(firstOf(w) + dest); } else if (m.isConnected) put(on(W.at[ci])); }, 0.3); } });
   }
   pendingHop = 0; watchMoving(); if (!waiting) fetchAhead();
 }
+let hop = null, goOn = false;                                            // goOn: "Continue" was tapped, so the next level opens by itself; any touch on the map calls that off
+['pointerdown', 'wheel', 'keydown'].forEach(e => $('map').addEventListener(e, () => { goOn = false; }, { capture: true, passive: true }));
 let hopFollow = true;                                                    // the map follows the marker until the player touches it
 ['touchstart', 'wheel', 'pointerdown'].forEach(e => $('mapScroll').addEventListener(e, () => { hopFollow = false; }, { passive: true }));
 const nudge = el => { Sound.error(); gsap.fromTo(el, { x: -6 }, { x: 0, duration: 0.5, ease: 'elastic.out(2,.25)', clearProps: 'transform' }); };
@@ -786,14 +793,14 @@ let earned = 0;
 async function win() {
   busy = true; coach(''); $('pads').innerHTML = ''; setCheer(Math.max(0, cheerIn() - 1)); const level = L; earned = E.stars({ ...count, seconds, tiles: n });
   const best = Purse.best(save, level), before = Purse.coins(save); save.stars[level] = Math.max(save.stars[level] || 0, earned); save.paid[level] = Math.max(best, earned);   // only stars above the best ever pay
-  const gain = Purse.coins(save) - before, first = save.unlocked === level; if (first) save.unlocked = level + 1; store(); pendingHop = first ? 1 : 0;
-  await wait(0.65);
+  const gain = Purse.coins(save) - before, first = save.unlocked === level; if (first) save.unlocked = level + 1; store(); pendingHop = level;
+  await wait(0.25); const step = Math.min(0.07, 0.7 / n);                         // the fruits light up along the path in well under a second, however long it is
   for (let f = 0; f < n; f++) {
     if (!busy || L !== level || screen !== 'game') return;
     const p = local(pieces[f]); Sound.glow(f); FX.sparkle(p.x, p.y, 8, '#fff7b0', 50);
-    gsap.timeline().to(pieces[f], { y: -W1 * 0.24, scale: 1.24, duration: 0.15, ease: 'power2.out' }).to(pieces[f], { y: 0, scale: 1, duration: 0.5, ease: 'bounce.out' }); await wait(0.13);
+    gsap.timeline().to(pieces[f], { y: -W1 * 0.24, scale: 1.24, duration: 0.15, ease: 'power2.out' }).to(pieces[f], { y: 0, scale: 1, duration: 0.5, ease: 'bounce.out' }); await wait(step);
   }
-  await wait(0.45); if (!busy || L !== level || screen !== 'game') return;
+  await wait(0.2); if (!busy || L !== level || screen !== 'game') return;
   Sound.win(); FX.confetti(level % PER_WORLD ? 80 : 140); buzz([20, 50, 20, 50, 40]);
   $('winTitle').textContent = SUPER_HARD.includes(level) ? 'Super hard? Done!' : ['', 'Path complete!', 'Lovely path!', 'Perfect path!'][earned];
   $('winText').textContent = earned === 3 ? `Level ${level} finished with all three stars.` : earned === 2 ? 'Fewer wrong turns will earn the third star.' : 'You made it through. Replay any time for more stars.';
@@ -802,11 +809,11 @@ async function win() {
   $('winRow').innerHTML = pos.map((c, f) => `<img src="${src(f)}" alt="" style="width:${Math.min(16, 118 / n)}%">`).join('');
   openOverlay('done'); $('continue').focus({ preventScroll: true });
   if (!calm) gsap.fromTo('#winRow img', { y: 0 }, { y: -10, duration: 0.3, stagger: { each: 0.09, repeat: -1, repeatDelay: 1.4, yoyo: false }, ease: 'sine.inOut', yoyo: true, repeat: 1 });
-  await wait(0.5);
+  await wait(0.18);
   for (let i = 0; i < earned; i++) {
     if ($('done').hidden) return; const box = $('winStars').children[i]; if (!box) return; box.insertAdjacentHTML('beforeend', icon('star')); const s = box.lastChild;
-    gsap.fromTo(s, { scale: 3.2, rotation: -120, opacity: 0 }, { scale: 1, rotation: 0, opacity: 1, duration: 0.38, ease: 'power3.in' }); await wait(0.36);
-    Sound.star(i); buzz(18); const p = local(box); FX.sparkle(p.x, p.y, 14, '#fff27a', 90); gsap.fromTo(box, { scale: 1.25 }, { scale: 1, duration: 0.5, ease: 'elastic.out(1.2,.4)' }); await wait(0.2);
+    gsap.fromTo(s, { scale: 3.2, rotation: -120, opacity: 0 }, { scale: 1, rotation: 0, opacity: 1, duration: 0.2, ease: 'power2.in' }); await wait(0.19);
+    Sound.star(i); buzz(18); const p = local(box); FX.sparkle(p.x, p.y, 14, '#fff27a', 90); gsap.fromTo(box, { scale: 1.25 }, { scale: 1, duration: 0.5, ease: 'elastic.out(1.2,.4)' });
   }
   if (gain && !$('done').hidden) {
     const w = $('winCoins'), n = w.querySelector('b'), o = { v: 0 }; w.style.visibility = ''; gsap.fromTo(w, { scale: 0.3 }, { scale: 1, duration: 0.5, ease: 'back.out(2.4)', clearProps: 'transform' });
@@ -817,7 +824,7 @@ async function win() {
 }
 $('continue').onclick = () => {
   Sound.click(); closeOverlay('done');
-  if (L % PER_WORLD === 0) worldFinale(worldOf(L)); else { world = worldOf(L); show('map'); }
+  if (L % PER_WORLD === 0) worldFinale(worldOf(L)); else { world = worldOf(L); goOn = true; show('map'); }
 };
 $('replay').onclick = () => { Sound.click(); closeOverlay('done'); pendingHop = 0; startLevel(L); if (screen === 'game') enter(); };
 /* Level 25 of a world: celebrate, then reveal and open the next world. */
