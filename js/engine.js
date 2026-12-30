@@ -108,14 +108,14 @@
     return { ok: !errors.length, errors };
   }
 
-  /* Local placement rule: tile empty, touches at least one placed consecutive fruit,
+  /* Local placement rule: tile empty, touches at least one placed consecutive fruit (only fruit 0, the Apple, may start the path anywhere),
      and touches every consecutive fruit that is already placed, or reaches it through a portal (`adj`). A linked fruit must also touch
      its partner (`touch`), once that is placed: a portal is no substitute there.
      Never looks at the solution, and never refuses a move because it leads to a dead end later. */
   function canPlace(adj, pos, fruit, cell, mate, touch = adj) {
     if (pos[fruit] >= 0 || pos.includes(cell)) return false;
     const before = fruit > 0 ? pos[fruit - 1] : -1, after = fruit < pos.length - 1 ? pos[fruit + 1] : -1;
-    if (before < 0 && after < 0) return false;
+    if (before < 0 && after < 0 && fruit) return false;
     if (mate && mate[fruit] >= 0 && pos[mate[fruit]] >= 0 && !touch[cell].includes(pos[mate[fruit]])) return false;
     return (before < 0 || adj[cell].includes(before)) && (after < 0 || adj[cell].includes(after));
   }
@@ -127,9 +127,9 @@
   }
 
   /* Dependency system: a fruit is supported when an unbroken run of placed consecutive
-     fruits links it to a fixed clue. Returns the placed fruits that have lost that link. */
+     fruits links it to a fixed clue or to the Apple, where the path begins. Returns the placed fruits that have lost that link. */
   function unsupported(pos, fixed) {
-    const ok = new Set(fixed), queue = [...fixed];
+    const queue = pos[0] >= 0 ? [...fixed, 0] : [...fixed], ok = new Set(queue);
     while (queue.length) {
       const f = queue.pop();
       for (const g of [f - 1, f + 1]) if (g >= 0 && g < pos.length && pos[g] >= 0 && !ok.has(g)) { ok.add(g); queue.push(g); }
