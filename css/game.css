@@ -252,6 +252,7 @@ button.ribbon{height:50px;font-size:18px;align-content:center;gap:2px}button.rib
 @media(max-height:640px),(max-width:345px){#howto .panel{padding:18px 18px 16px}#howto h2{font-size:25px;margin-bottom:9px}#howDemo{max-width:240px;margin-bottom:10px}#howSteps{gap:7px;margin-bottom:12px}#howSteps li{font-size:15.5px;line-height:1.27}}
 
 /* "Numbers on fruits": at the top right of every fruit, on the board and in the tray. The tag of a linked pair makes room and shows no number of its own, which would be taken for the number of the fruit. */
+.no{-webkit-text-stroke:.2em #000;paint-order:stroke fill;letter-spacing:.02em}
 #app:not(.letters) .abc:not(.no),#app:not(.numbers) .no{display:none}
 .numbers .abc,.numbers #howDemo .abc{left:auto;right:-7%}.numbers .slot .abc{left:auto;right:-3px;top:-4px;font-size:13px}
 .numbers .eight .slot .abc{font-size:clamp(10px,3.100vw,12.5px);right:-2px;top:-3px}
