@@ -338,7 +338,7 @@ function startLevel(l) {
   if (!check.ok) { console.error('Level ' + l, check.errors); return; }     // a broken board is never shown
   L = l; lv = def; n = def.cells.length; world = worldOf(l); setMood(world); ({ way: adj, touch } = E.maps(def)); mate = E.partners(n, def.links); $('levelName').textContent = 'Level ' + l; $('game').classList.toggle('hard', SUPER_HARD.includes(l)); $('blaze').hidden = true;
   Sound.hush(); unshout(); const kept = keptBoard(l, def); back = !!kept; count = { hints: kept ? kept.hints || 0 : 0, wrong: kept ? kept.wrong || 0 : 0 }; backing = !!(kept && kept.backing); seconds = kept ? kept.seconds || 0 : 0; $('game').hidden = false;
-  showLock(); showBadges(); resetBoard(kept); toDeal = !kept && !calm; if (toDeal) hideClues(); show('game', () => { fit(); enter(); });
+  showLock(); showBadges(); resetBoard(kept); toDeal = !kept && !calm; if (toDeal) { hideClues(); makeRoom(l); } show('game', () => { fit(); enter(); });
   fit(); comeIn();
 }
 /* a level comes in as one: tiles, gates, fruits and the tray together, while the screen fades in */
@@ -419,25 +419,29 @@ async function unlockFruits(l) {
   }
   o.hidden = true; o.onpointerdown = null; if (L === l && screen === 'game') { busy = false; return true; } return false;
 }
-/* Every level starts empty. A quarter of a second later its clues fly in from the tray, one close behind the other, and its portals pop up on their edges.
+/* Every level starts empty. A sixth of a second later its clues fly in from the tray, one close behind the other, and its portals pop up on their edges.
    All places are measured and all pictures made ready before the first one moves, and every flight is one order to the browser: moved by script, frame by frame, they stuttered on a phone. */
 let toDeal = false;
+/* The first message of a level stands there from the start, unseen: when it showed up only after the clues, the board had to shrink for it at that very moment. */
+function makeRoom(l) { clearTimeout(coachTimer); $('coach').classList.add('off'); $('coach').replaceChildren(...pictured(l > 2 ? tip(l) : 'After A comes B. The Banana goes on the glowing tile: it touches both A and C.')); }
 function hideClues() { $('board').classList.add('dealing'); lv.fixed.forEach(f => { tiles[pos[f]].classList.remove('full', 'fixed'); slots[f].classList.remove('used'); }); slots.forEach(s => s.classList.remove('call')); }
 async function dealClues(l) {
   toDeal = false; busy = true; const board = pieces, B = $('board'), here = () => L === l && screen === 'game' && pieces === board, from = performance.now(); coach('');
   const m = [...lv.fixed].sort((a, b) => a - b).map(f => { const i = new Image(); i.src = src(f); i.alt = ''; i.className = 'dealt'; $('fxFruit').append(i); return { f, i }; });
   const done = () => { m.forEach(o => o.i.remove()); };
-  await Promise.race([Promise.all(m.map(o => o.i.decode().catch(() => {}))), wait(0.6)]); await wait(Math.max(0.02, 0.25 - (performance.now() - from) / 1000)); if (!here()) { done(); return false; }
-  m.forEach(o => { o.a = local(slots[o.f].querySelector('.pic')); o.b = local(pieces[o.f]); });
-  const N = 24, soft = gsap.parseEase('power2.inOut'), long = 430, gap = 110;
+  await Promise.race([Promise.all(m.map(o => o.i.decode().catch(() => {}))), wait(0.6)]); await wait(Math.max(0.02, 0.17 - (performance.now() - from) / 1000)); if (!here()) { done(); return false; }
+  m.forEach(o => { o.a = local(slots[o.f].querySelector('.pic')); const b = o.b = local(pieces[o.f]), px = devicePixelRatio || 1, snap = v => Math.round((v - b.w / 2) * px) / px + b.w / 2; b.x = snap(b.x); b.y = snap(b.y); });      // to rest on whole pixels, like everything on the board
+  /* One unbroken movement: off quickly, and gliding into place. The fruit of the board takes over from the flying one where that one comes to rest, so nothing is seen of it;
+     the tile turns gold just before, underneath the fruit. */
+  const N = 30, glide = u => 1 - (1 - u ** 1.35) ** 2.6, long = 470, gap = 110;
   const flights = m.map(({ f, i, a, b }, k) => {
-    const lean = b.x > a.x ? 1 : -1, small = a.w / b.w; i.style.width = b.w + 'px';
-    const path = Array.from({ length: N + 1 }, (_, j) => { const t = soft(j / N), arc = Math.sin(Math.PI * t); return { transform: `translate3d(${(a.x + (b.x - a.x) * t + lean * 46 * arc - b.w / 2).toFixed(2)}px,${(a.y + (b.y - a.y) * t - b.w / 2).toFixed(2)}px,0) rotate(${(lean * 24 * arc).toFixed(2)}deg) scale(${(small + (1 - small) * t + 0.3 * arc).toFixed(4)})` }; });
-    i.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1, delay: k * gap, fill: 'both' }); Sound.swish(k, k * gap / 1000); setTimeout(() => { if (here()) slots[f].classList.add('used'); }, k * gap);
+    const lean = b.x > a.x ? 1 : -1, small = a.w / b.w, at = (ms, go) => setTimeout(() => { if (here()) go(); }, k * gap + ms); i.style.width = b.w + 'px';
+    const path = Array.from({ length: N + 1 }, (_, j) => { const t = glide(j / N), arc = Math.sin(Math.PI * t); return { transform: `translate3d(${(a.x + (b.x - a.x) * t + lean * 40 * arc - b.w / 2).toFixed(2)}px,${(a.y + (b.y - a.y) * t - b.w / 2).toFixed(2)}px,0) rotate(${(lean * 20 * arc).toFixed(2)}deg) scale(${(small + (1 - small) * t + 0.28 * arc).toFixed(4)})` }; });
+    i.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1, delay: k * gap, fill: 'both' }); Sound.swish(k, k * gap / 1000); at(0, () => slots[f].classList.add('used'));
+    at(long * 0.62, () => { tiles[pos[f]].classList.add('full', 'fixed'); Sound.pop(k); buzz(8); });
     return i.animate(path, { duration: long, delay: k * gap, fill: 'both' }).finished.then(() => {
-      if (!here()) return; const p = pieces[f], t = tiles[pos[f]]; p.classList.add('here'); t.classList.add('full', 'fixed'); i.style.visibility = 'hidden'; Sound.pop(k); buzz(10);
-      p.firstChild.animate([{ transform: 'scale(1.26,.72)' }, { transform: 'scale(.92,1.1)', offset: 0.35 }, { transform: 'scale(1.04,.97)', offset: 0.65 }, { transform: 'none' }], { duration: 420, easing: 'ease-out' });
-      t.animate([{ transform: 'translateY(6px)' }, { transform: 'translateY(-2px)', offset: 0.45 }, { transform: 'none' }], { duration: 360, easing: 'ease-out' });
+      if (!here()) return; const p = pieces[f], fade = [{ opacity: 0 }, { opacity: 1 }]; p.classList.add('here'); p.animate(fade, { duration: 180, pseudoElement: '::before' }); p.querySelectorAll('.abc').forEach(e => e.animate(fade, { duration: 180 }));
+      requestAnimationFrame(() => { i.style.visibility = 'hidden'; });
     }).catch(() => {});
   });
   const rings = [...B.querySelectorAll('#gates .ring')].map((r, k) => r.animate([{ transform: 'scale(0)', opacity: 0 }, { transform: 'scale(1.35)', opacity: 1, offset: 0.55 }, { transform: 'scale(.92)', opacity: 1, offset: 0.8 }, { transform: 'scale(1)', opacity: 1 }], { duration: 460, delay: Math.floor(k / 2) * 130, easing: 'ease-out', fill: 'both' })); if (rings.length) Sound.portal();
