@@ -286,19 +286,19 @@ const signOf = d => JSON.stringify([d.cells, d.fixed, d.solution, ...(d.portals 
 function dropBoards(id) { const b = boards(); if (b[id]) { delete b[id]; keepBoards(b); } }
 function keepBoard() {
   if (!lv || !pos) return; const all = boards(), mine = (all[whose()] || []).filter(x => x.l !== L), on = pos.filter((c, f) => c >= 0 && !lv.fixed.includes(f)).length;
-  if (on && pos.includes(-1)) mine.push({ l: L, sign: signOf(lv), pos, wrong: count.wrong, hints: count.hints, backing, seconds, hinted, history: history.slice(-15) });
+  if (on && pos.includes(-1)) mine.push({ l: L, sign: signOf(lv), pos, wrong: count.wrong, hints: count.hints, backing, seconds, hinted, locks: [...locks], history: history.slice(-15) });
   all[whose()] = mine.slice(-60); if (!mine.length) delete all[whose()]; keepBoards(all);
 }
 function keptBoard(l, d) {
   const k = (boards()[whose()] || []).find(x => x.l === l), good = p => Array.isArray(p) && p.length === d.cells.length && p.every(c => Number.isInteger(c) && c >= -1 && c < p.length) && d.fixed.every(f => p[f] === d.solution[f]) && new Set(p.filter(c => c >= 0)).size === p.filter(c => c >= 0).length;
-  return k && k.sign === signOf(d) && good(k.pos) && k.pos.includes(-1) ? { ...k, history: (k.history || []).filter(good) } : null;
+  return k && k.sign === signOf(d) && good(k.pos) && k.pos.includes(-1) ? { ...k, history: (k.history || []).filter(good), locks: (Array.isArray(k.locks) ? k.locks : []).filter(f => k.pos[f] >= 0 && !d.fixed.includes(f)) } : null;
 }
 function startLevel(l) {
   const def = { portals: [], ...LEVELS[l - 1], links: E.linksOf(LEVELS[l - 1], l) }, check = E.validate(def);
   if (!check.ok) { console.error('Level ' + l, check.errors); return; }     // an unsolvable board is never shown
   L = l; lv = def; n = def.cells.length; world = worldOf(l); setMood(world); ({ way: adj, touch } = E.maps(def)); mate = E.partners(n, def.links); $('levelName').textContent = 'Level ' + l; $('game').classList.toggle('hard', SUPER_HARD.includes(l)); $('blaze').hidden = true;
   Sound.hush(); unshout(); const kept = keptBoard(l, def); back = !!kept; count = { hints: kept ? kept.hints || 0 : 0, wrong: kept ? kept.wrong || 0 : 0 }; backing = !!(kept && kept.backing); seconds = kept ? kept.seconds || 0 : 0; $('game').hidden = false;
-  resetBoard(kept); show('game', () => { layout(); enter(); });
+  $('lock').hidden = teaching(); resetBoard(kept); show('game', () => { layout(); enter(); });
   layout(); comeIn();
 }
 /* a level comes in as one: tiles, gates, fruits and the tray together, while the screen fades in */
@@ -309,7 +309,7 @@ function comeIn() {
 }
 let back = false;                                                         // this level was left half-way and is open again
 function resetBoard(kept) {
-  pos = new Array(n).fill(-1); lv.fixed.forEach(f => { pos[f] = lv.solution[f]; }); if (kept) pos = kept.pos.slice();
+  pos = new Array(n).fill(-1); lv.fixed.forEach(f => { pos[f] = lv.solution[f]; }); if (kept) pos = kept.pos.slice(); locks = new Set(kept ? kept.locks : []); arm(false);
   history = kept ? kept.history : []; combo = streak = 0; owed = null; selected = -1; hinted = kept && kept.hinted || null; busy = false; linkSeen = {}; stopHand();
   const B = $('board'); B.innerHTML = ''; tiles = []; pieces = [];
   const order = lv.cells.map((c, i) => i).sort((a, b) => lv.cells[a][1] - lv.cells[b][1]);
@@ -318,7 +318,7 @@ function resetBoard(kept) {
     t.innerHTML = HEX;
     B.append(t); tiles[i] = t;
   });
-  const p = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); p.setAttribute('class', 'path'); B.append(p); B.insertAdjacentHTML('beforeend', '<div id="linksLow"></div><svg id="gates"></svg><div id="links"></div>');
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); p.setAttribute('class', 'path'); B.append(p); B.insertAdjacentHTML('beforeend', '<div id="linksLow"></div><svg id="gates"></svg><div id="links"></div><div id="pads"></div>');
   for (let f = 0; f < n; f++) if (pos[f] >= 0) addPiece(f);
   $('tray').className = n > 21 ? 'seven eight' : n > 12 ? 'seven' : n > 10 ? 'six' : '';
   $('tray').innerHTML = pos.map((c, f) => `<div class="slot${mate[f] >= 0 ? ' linked' : ''}" ${mate[f] >= 0 ? `style="${kinOf(f)}"` : ''} role="button" tabindex="0" data-fruit="${f}" aria-label="${nameOf(f)}${mate[f] >= 0 ? ', linked to ' + nameOf(mate[f]) : ''}"><span class="pic"><img class="sil" src="${src(f)}" alt=""><img class="full" src="${src(f)}" alt="">${badge(f)}</span>${tag(f)}<span class="nm">${nameOf(f)}</span></div>`).join('');
@@ -335,7 +335,7 @@ function layout() {
   tiles.forEach((t, i) => { t.style.cssText = `width:${W1}px;height:${W1 * 1.26}px;left:${(P[i][0] - origin[0] - 0.5) * W1}px;top:${(P[i][1] - origin[1] - 0.57) * W1}px`; });
   const s = $('board').querySelector('.path'); s.setAttribute('viewBox', '0 0 1 1'); s.style.cssText = `width:${W1}px;height:${W1}px;left:0;top:0`;
   $('gates').setAttribute('viewBox', '0 0 1 1'); $('gates').style.cssText = `width:${W1}px;height:${W1}px`;
-  pieces.forEach((p, f) => p && setPiece(f)); drawPath(); drawLinks();
+  pieces.forEach((p, f) => p && setPiece(f)); drawPath(); drawLinks(); drawPads();
 }
 function setPiece(f) { const [x, y] = centre(pos[f]), w = W1 * 0.7, p = pieces[f]; p.style.width = w + 'px'; p.style.fontSize = w * 0.3 + 'px'; p.style.left = (x - origin[0]) * W1 - w / 2 + 'px'; p.style.top = (y - origin[1] - 0.025) * W1 - w / 2 + 'px'; }
 function addPiece(f) {
@@ -348,10 +348,10 @@ function drawPath() {
   $('board').querySelector('.path').innerHTML = d ? `<path class="casing" d="${d}"/><path class="core" d="${d}"/><path class="flow" d="${d}"/>` : ''; drawPortals();
 }
 function refresh() {
-  tiles.forEach((t, c) => { const f = pos.indexOf(c); t.className = 'tile' + (f >= 0 ? ' full' : selected >= 0 ? ' pick' : '') + (lv.fixed.includes(f) ? ' fixed' : ''); t.setAttribute('aria-label', (f >= 0 ? nameOf(f) + (lv.fixed.includes(f) ? ', clue' : '') : 'Empty tile') + lv.portals.map((p, i) => p.some(e => e[0] === c) ? `, ${PORTS[i][2]} portal` : '').join('')); const g = t.querySelector('.ghost'); if (g) g.remove(); });
+  tiles.forEach((t, c) => { const f = pos.indexOf(c); t.className = 'tile' + (f >= 0 ? ' full' : selected >= 0 ? ' pick' : '') + (lv.fixed.includes(f) ? ' fixed' : ''); t.setAttribute('aria-label', (f >= 0 ? nameOf(f) + (lv.fixed.includes(f) ? ', clue' : locks.has(f) ? ', locked' : '') : 'Empty tile') + lv.portals.map((p, i) => p.some(e => e[0] === c) ? `, ${PORTS[i][2]} portal` : '').join('')); const g = t.querySelector('.ghost'); if (g) g.remove(); });
   pieces.forEach(p => p && p.classList.remove('wrong'));
   slots.forEach((s, f) => { s.classList.toggle('used', pos[f] >= 0); s.classList.toggle('sel', f === selected); s.classList.remove('hinted'); });
-  $('undo').disabled = !history.length; showHints(); drawPath(); drawLinks(); light(); keepBoard();
+  $('undo').disabled = !history.length; showHints(); drawPath(); drawLinks(); drawPads(); light(); keepBoard();
 }
 function enter() {
   if (!back && SUPER_HARD.includes(L)) blaze();
@@ -518,7 +518,7 @@ function tryPlace(f, c, from) {
   const was = pos[f]; let base = pos.slice(), lost = [];
   if (was >= 0) {                                 // moving a fruit that is already on the board
     base[f] = -1;
-    if (!E.canPlace(adj, base, f, c, mate, touch)) { const r = E.removeFruit(pos, lv.fixed, f); base = r.pos; lost = r.removed.filter(x => x !== f); }
+    if (!E.canPlace(adj, base, f, c, mate, touch)) { const r = E.removeFruit(pos, held(), f); base = r.pos; lost = r.removed.filter(x => x !== f); }
   }
   if (!E.canPlace(adj, base, f, c, mate, touch)) { illegal(f, c, base); return false; }
   snapshot(); lost.forEach(x => sendHome(x)); base[f] = c; pos = base; selected = -1; hinted = null; stopHand();
@@ -563,18 +563,21 @@ function praise(group) {
 }
 function unshout() { clearTimeout(shoutTimer); gsap.killTweensOf('#shout'); $('shout').style.visibility = 'hidden'; }
 
-/* Announcer in play. He only praises fruits that stand on their right tiles. */
+/* Announcer in play. He only praises fruits that stand on their right tiles, so his voice would tell the player what is right. That is why he speaks up
+   in one level out of four to six, once, and nobody knows in which. The end of a level is always celebrated. */
+const CHEER = 'fruitpath.cheer', cheerIn = () => { try { const v = localStorage.getItem(CHEER); return v === null ? 3 : +v || 0; } catch (e) { return 1; } }, setCheer = v => { try { localStorage.setItem(CHEER, v); } catch (e) { /* storage blocked: he stays quiet */ } };
 function cheer(f) {
   lastDrop = f; backing = false;
   if (pos[f] !== lv.solution[f]) { streak = 0; owed = null; return; }
-  streak++; if (pos.filter(c => c < 0).length < 2) return;                     // the finish is about to speak for itself
+  streak++; if (cheerIn() > 0 || pos.filter(c => c < 0).length < 2) return;                     // the finish is about to speak for itself
   const a = lv.fixed.filter(x => x < f).pop(), b = lv.fixed.find(x => x > f);   // did this fruit close a long gap between two clues?
-  if (a !== undefined && b !== undefined && b - a > 3 && pos.slice(a, b + 1).every((c, i) => c === lv.solution[a + i])) praise('section');
+  if (a !== undefined && b !== undefined && b - a > 3 && pos.slice(a, b + 1).every((c, i) => c === lv.solution[a + i])) { if (praise('section')) return cheered(); }
   else if (streak === 3) owed = 'good';
   else if (streak === 6) owed = 'great';
   else if (streak >= 10 && streak % 4 === 2) owed = 'wow';
-  if (owed && praise(owed)) owed = null;                     // still talking? the praise waits for the next right move
+  if (owed && praise(owed)) { owed = null; cheered(); }      // still talking? the praise waits for the next right move
 }
+const cheered = () => setCheer(4 + Math.floor(Math.random() * 3));       // the next time is four to six levels away
 function illegal(f, c, base) {
   combo = streak = 0; owed = null; Sound.error(); buzz([25, 40, 25]);
   const t = tiles[c]; t.classList.add('bad'); setTimeout(() => t.classList.remove('bad'), 480);
@@ -597,23 +600,73 @@ function fly(f, a, b, reveal) {
 function wrongTurn(gone) { if (!backing && gone.some(f => pos[f] !== lv.solution[f])) { count.wrong++; backing = true; } }
 /* takes fruit f off the board, together with every fruit that depended on it */
 function takeBack(f, from) {
-  const r = E.removeFruit(pos, lv.fixed, f); if (!r.removed.length) return;
+  if (locks.has(f)) return stuck(f); const r = E.removeFruit(pos, held(), f); if (!r.removed.length) return;
   snapshot(); wrongTurn(r.removed); combo = streak = 0; owed = null; hinted = null; r.removed.forEach((x, i) => sendHome(x, i ? null : from)); pos = r.pos; refresh(); Sound.undo();
   if (r.removed.length > 1) coach(`${r.removed.slice(1).map(nameOf).join(', ')} lost the link to a clue and went back too.`, 4); else coach('');
   learn(r.removed.length > 1 ? 3600 : 600);
 }
 $('undo').onclick = () => {
-  if (busy || drag || !history.length) return; const to = history.pop(); wrongTurn(pos.map((c, f) => c >= 0 && to[f] !== c ? f : -1).filter(f => f >= 0)); combo = streak = 0; owed = null; selected = -1; hinted = null;
+  if (busy || drag || !history.length) return; let to = keepLocked(history.pop()); while (String(to) === String(pos) && history.length) to = keepLocked(history.pop()); wrongTurn(pos.map((c, f) => c >= 0 && to[f] !== c ? f : -1).filter(f => f >= 0)); combo = streak = 0; owed = null; selected = -1; hinted = null;
   for (let f = 0; f < n; f++) if (pos[f] !== to[f] && pos[f] >= 0) sendHome(f);
   const back = []; for (let f = 0; f < n; f++) if (pos[f] !== to[f] && to[f] >= 0) back.push(f);
   pos = to; back.forEach(f => { const p = addPiece(f); gsap.from(p, { scale: 0, duration: 0.4, ease: 'back.out(2)', clearProps: 'transform' }); });
   refresh(); Sound.undo(); coach(''); learn(600);
 };
 $('restart').onclick = () => {
-  if (busy || drag) return; Sound.undo(); count = { hints: 0, wrong: 0 }; backing = false; seconds = 0; back = false; coach(''); resetBoard();      // a clean start: three stars are possible again
+  if (busy || drag) return; if (locks.size) return restartLocked(); const any = history.length; Sound.undo(); count = { hints: 0, wrong: 0 }; backing = false; seconds = 0; back = false; coach(''); resetBoard();      // a clean start: three stars are possible again
   layout();
   gsap.from(pieces.filter(Boolean), { scale: 0, duration: 0.45, stagger: 0.05, ease: 'back.out(2)', clearProps: 'transform' }); learn(500);
+  if (any && !teaching() && !told) { told = true; coach('Sure of a fruit? Drag the lock onto it, and Restart will leave it in its place.', 6); }
 };
+/* ---------- The lock ----------
+   A lock holds a fruit where the player put it. It says nothing about whether that is right. A locked fruit cannot be dragged away, holds on to
+   its tile like a clue does, and Restart and Undo leave it alone. A Restart with a lock on the board is no new start: wrong turns, hints and time go on
+   as they were, so the stars are worth exactly the same before and after it. */
+let locks = new Set(), armed = false, key = null, told = false;
+const PAD = '<svg class="pad" aria-hidden="true"><use href="#i-padlock"/></svg>', held = () => [...lv.fixed, ...locks];
+/* the locks lie over everything else on the board, so that no chain or number covers one */
+function drawPads() { if ($('pads') && W1) $('pads').innerHTML = [...locks].map(f => PAD.replace('<svg ', `<svg data-fruit="${f}" style="font-size:${W1}px;${spotOf(...centre(pos[f]))}" `)).join(''); }
+function arm(on) { armed = on; $('lock').classList.toggle('on', on); $('lock').setAttribute('aria-pressed', on); }
+function stuck(f) { gsap.fromTo(pieces[f], { rotation: -8 }, { rotation: 0, duration: 0.5, ease: 'elastic.out(2,.25)', clearProps: 'transform' }); buzz(10); coach(`${nameOf(f)} is locked. Drag the lock onto it again to open it.`, 3.5); }
+function toggleLock(f) {
+  if (f < 0 || pos[f] < 0) return false; if (lv.fixed.includes(f)) { gsap.fromTo(pieces[f], { rotation: -8 }, { rotation: 0, duration: 0.5, ease: 'elastic.out(2,.25)', clearProps: 'transform' }); coach('Fruits on gold tiles are clues. They always stay.', 3); return false; }
+  const on = !locks.has(f), p = pieces[f]; stopHand(); arm(false);
+  if (on) { locks.add(f); refresh(); Sound.link(); buzz([10, 30, 16]); const q = local(p); FX.sparkle(q.x, q.y, 12, '#ffd257', 60); gsap.fromTo($('pads').querySelector(`[data-fruit="${f}"]`), { scale: 1.9, y: -10 }, { scale: 1, y: 0, duration: 0.45, ease: 'back.out(2.4)', transformOrigin: '50% 50%', clearProps: 'transform' }); coach(`${nameOf(f)} is locked. Restart will leave it here.`, 3.5); return true; }
+  else { locks.delete(f); Sound.undo(); buzz(8); coach(`${nameOf(f)} is free again.`, 2.5);
+    const lost = E.unsupported(pos, held()); if (lost.length) { wrongTurn(lost); hinted = null; lost.forEach(x => sendHome(x)); pos = pos.map((c, x) => lost.includes(x) ? -1 : c); coach(`${lost.map(nameOf).join(', ')} had only the lock to hold on to, and went back.`, 4); } }
+  refresh(); return true;
+}
+/* an earlier board, with the locked fruits where they are now; whatever no longer goes together with them stays in the tray */
+function keepLocked(to) {
+  const p = new Array(n).fill(-1); held().forEach(f => { p[f] = pos[f]; });
+  for (let more = true; more;) { more = false; for (let f = 0; f < n; f++) if (p[f] < 0 && to[f] >= 0 && E.canPlace(adj, p, f, to[f], mate, touch)) { p[f] = to[f]; more = true; } }
+  return p;
+}
+function restartLocked() {
+  Sound.undo(); stopHand(); arm(false); for (let f = 0; f < n; f++) if (pos[f] >= 0 && !held().includes(f)) { sendHome(f); pos[f] = -1; }
+  history = []; combo = streak = 0; owed = null; selected = -1; hinted = null; refresh(); coach('Locked fruits stay, and your stars count on. For a clean start, open the locks first.', 5);
+}
+/* the lock is dragged like a fruit; a tap picks it up too, and the next fruit that is tapped gets it */
+$('lock').addEventListener('pointerdown', e => {
+  if (busy || drag || key || e.button > 0) return; const a = app.getBoundingClientRect(); try { $('lock').setPointerCapture(e.pointerId); } catch (x) { /* no such pointer */ }
+  key = { id: e.pointerId, x0: e.clientX, y0: e.clientY, ax: a.left, ay: a.top, lift: e.pointerType === 'mouse' ? 0 : 38, on: false, over: -1 };
+});
+const keyAt = (x, y) => { const c = cellAt(x, y), f = c < 0 ? -1 : pos.indexOf(c); return f; };
+$('lock').addEventListener('pointermove', e => {
+  if (!key || e.pointerId !== key.id) return;
+  if (!key.on) { if (Math.hypot(e.clientX - key.x0, e.clientY - key.y0) < 7) return; key.on = true; selected = -1; arm(false); stopHand(); refresh(); $('fxFruit').insertAdjacentHTML('beforeend', PAD); key.g = $('fxFruit').lastChild; $('lock').classList.add('away'); gsap.fromTo(key.g, { scale: 0.6 }, { scale: 1.1, duration: 0.2, ease: 'back.out(3)' }); Sound.pick(); buzz(6); }
+  key.x = e.clientX - key.ax; key.y = e.clientY - key.ay - key.lift; gsap.set(key.g, { x: key.x - 27, y: key.y - 27 });
+  const f = keyAt(key.x, key.y); if (f !== key.over) { tiles.forEach(t => t.classList.remove('keep')); if (f >= 0 && !lv.fixed.includes(f)) tiles[pos[f]].classList.add('keep'); key.over = f; }
+});
+function dropKey(e, cancelled) {
+  if (!key || e.pointerId !== key.id) return; const k = key; key = null;
+  if (!k.on) { if (cancelled) return; Sound.click(); arm(!armed); selected = -1; refresh(); coach(armed ? (pos.some((c, f) => c >= 0 && !lv.fixed.includes(f)) ? 'Now tap a fruit you are sure of. Restart will leave it in its place.' : 'Place a fruit first. Then drag the lock onto it, and Restart will leave it there.') : '', 5); return; }
+  tiles.forEach(t => t.classList.remove('keep')); $('lock').classList.remove('away'); const f = k.over >= 0 ? k.over : keyAt(k.x, k.y + k.lift);
+  if (!cancelled && !busy && toggleLock(f)) { gsap.killTweensOf(k.g); k.g.remove(); return; }
+  const h = local($('lock')); gsap.to(k.g, { x: h.x - 27, y: h.y - 27, scale: 0.6, duration: 0.25, ease: 'power2.inOut', onComplete: () => k.g.remove() });
+}
+$('lock').addEventListener('pointerup', e => dropKey(e)); $('lock').addEventListener('pointercancel', e => dropKey(e, true));
+$('lock').addEventListener('keydown', e => { if (e.key !== 'Enter' && e.key !== ' ') return; e.preventDefault(); if (busy) return; Sound.click(); arm(!armed); coach(armed ? 'Now choose a fruit on the board.' : '', 4); });
 function showHints() { $('hintLeft').textContent = save.hints; $('hint').classList.toggle('empty', !save.hints); $('hint').setAttribute('aria-label', `Hint, ${save.hints} left`); }
 /* Hint: uses one of the player's saved hints. Tapping again while the same hint is still on the board is free.
    It points at a fruit that blocks the path, or else shows one correct next tile. */
@@ -628,7 +681,7 @@ $('hint').onclick = () => {
     count.hints++; save.hints--; store(); gsap.fromTo('#hintLeft', { scale: 1.7 }, { scale: 1, duration: 0.6, ease: 'elastic.out(1.2,.4)', clearProps: 'transform' });
   }
   Sound.hint(); refresh();
-  if (hinted.wrong !== undefined) { pieces[hinted.wrong].classList.add('wrong'); coach(`${nameOf(hinted.wrong)} blocks the path here. Drag it back to the tray.`); }
+  if (hinted.wrong !== undefined) { pieces[hinted.wrong].classList.add('wrong'); coach(`${nameOf(hinted.wrong)} blocks the path here. ${locks.has(hinted.wrong) ? 'Open its lock and drag' : 'Drag'} it back to the tray.`); }
   else { const t = tiles[hinted.c]; t.classList.add('hinted'); t.insertAdjacentHTML('beforeend', `<img class="ghost" src="${src(hinted.f)}" alt="">`); slots[hinted.f].classList.add('hinted'); const p = local(t); FX.sparkle(p.x, p.y, 12); coach(`${nameOf(hinted.f)} fits on the glowing tile.`); }
 };
 setInterval(() => { if (screen === 'game' && !busy && $('settings').hidden && !document.hidden) seconds++; }, 1000);
@@ -642,7 +695,7 @@ function cellAt(x, y) {
   return best;
 }
 $('game').addEventListener('pointerdown', e => {
-  if (busy || drag || e.button > 0) return;
+  if (busy || drag || key || e.button > 0) return;
   const s = e.target.closest('.slot'), p = e.target.closest('.piece'), t = e.target.closest('.tile'); let f = -1, board = false;
   if (s && !s.classList.contains('used')) f = +s.dataset.fruit; else if (p) { f = +p.dataset.fruit; board = true; } else if (!t) return;
   const a = app.getBoundingClientRect();
@@ -653,6 +706,7 @@ addEventListener('pointermove', e => {
   if (!drag.on) {
     if (Math.hypot(dx, dy) < 7 || drag.f < 0) return;
     if (drag.locked) { gsap.fromTo(pieces[drag.f], { rotation: -8 }, { rotation: 0, duration: 0.5, ease: 'elastic.out(2,.25)' }); coach('Fruits on gold tiles are clues. They stay in place.', 3); drag = null; return; }
+    if (drag.board && locks.has(drag.f)) { stuck(drag.f); drag = null; return; }
     drag.on = true; stopHand(); untie(); selected = -1; refresh();
     const el = drag.board ? pieces[drag.f] : slots[drag.f].querySelector('.full'), r = local(el), w = W1 * 0.82; drag.el = el; el.style.visibility = 'hidden';
     const g = new Image(); g.src = src(drag.f); g.alt = ''; g.style.width = w + 'px'; $('fxFruit').append(g); drag.g = g; drag.w = w;
@@ -677,6 +731,7 @@ function endDrag(e, cancelled) {
 }
 addEventListener('pointerup', e => endDrag(e)); addEventListener('pointercancel', e => endDrag(e, true));
 function tap(d) {
+  if (armed) { const f = d.board ? d.f : d.tile >= 0 ? pos.indexOf(d.tile) : -1; if (f >= 0) { toggleLock(f); return; } arm(false); }
   if (d.f >= 0 && !d.board) { selected = selected === d.f ? -1 : d.f; Sound.pick(); refresh(); if (selected >= 0) coach(`${nameOf(d.f)}: now tap a tile.`, 4); }
   else if (d.board) { gsap.fromTo(pieces[d.f].firstChild, { scale: 1.25 }, { scale: 1, duration: 0.5, ease: 'elastic.out(1.2,.4)' }); Sound.pick(); coach(nameOf(d.f), 2); }
   else if (d.tile >= 0 && selected >= 0) tryPlace(selected, d.tile, null);
@@ -692,16 +747,16 @@ document.addEventListener('contextmenu', e => e.preventDefault());
 /* ---------- winning ---------- */
 let earned = 0;
 async function win() {
-  busy = true; coach(''); const level = L; earned = E.stars({ ...count, seconds, tiles: n });
+  busy = true; coach(''); $('pads').innerHTML = ''; setCheer(Math.max(0, cheerIn() - 1)); const level = L; earned = E.stars({ ...count, seconds, tiles: n });
   const best = Purse.best(save, level), before = Purse.coins(save); save.stars[level] = Math.max(save.stars[level] || 0, earned); save.paid[level] = Math.max(best, earned);   // only stars above the best ever pay
   const gain = Purse.coins(save) - before, first = save.unlocked === level; if (first) save.unlocked = level + 1; store(); pendingHop = first ? 1 : 0;
   await wait(0.65);
   for (let f = 0; f < n; f++) {
-    if (L !== level || screen !== 'game') return;
+    if (!busy || L !== level || screen !== 'game') return;
     const p = local(pieces[f]); Sound.glow(f); FX.sparkle(p.x, p.y, 8, '#fff7b0', 50);
     gsap.timeline().to(pieces[f], { y: -W1 * 0.24, scale: 1.24, duration: 0.15, ease: 'power2.out' }).to(pieces[f], { y: 0, scale: 1, duration: 0.5, ease: 'bounce.out' }); await wait(0.13);
   }
-  await wait(0.45); if (L !== level || screen !== 'game') return;
+  await wait(0.45); if (!busy || L !== level || screen !== 'game') return;
   Sound.win(); FX.confetti(level % PER_WORLD ? 80 : 140); buzz([20, 50, 20, 50, 40]);
   $('winTitle').textContent = SUPER_HARD.includes(level) ? 'Super hard? Done!' : ['', 'Path complete!', 'Lovely path!', 'Perfect path!'][earned];
   $('winText').textContent = earned === 3 ? `Level ${level} finished with all three stars.` : earned === 2 ? 'Fewer wrong turns will earn the third star.' : 'You made it through. Replay any time for more stars.';
