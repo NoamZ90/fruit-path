@@ -63,6 +63,8 @@ button.ribbon{height:50px;font-size:18px;align-content:center;gap:2px}button.rib
 .muted .wave{display:none}.muted .cross{display:block}
 
 /* map */
+/* what an iPhone shows when the map is pulled past its end: the map's own picture, mirrored, so the ground simply goes on. It lies behind the map; js/game.js keeps its edge at the map's edge. */
+#mapEnds{position:absolute;inset:0;overflow:hidden}#mapEnds>*{position:absolute;will-change:transform;left:calc((1 - var(--zoom,1))*50%);width:calc(var(--zoom,1)*100%);max-width:none}#mapEnds img{top:100%;margin-top:-1px;height:auto;transform:translateY(-170px) scaleY(-1)}#mapEnds i{bottom:100%;margin-bottom:-1px;height:360px;background:center/100% 100% no-repeat;transform:translateY(170px) scaleY(-1)}
 #mapScroll{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:none}
 #mapScroll::-webkit-scrollbar{display:none}
 /* only what is on the screen moves: the rest of the long map stands still until it is scrolled into view */
