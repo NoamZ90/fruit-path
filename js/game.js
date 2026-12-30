@@ -282,7 +282,7 @@ function local(el) { const a = app.getBoundingClientRect(), r = el.getBoundingCl
 let L = 0, lv, adj, touch, mate = [], n, pos, history, count, combo, streak, owed, backing, seconds, busy = false, pieces, tiles, slots, W1, selected = -1, hinted = null, handTween, coachTimer;
 const COACH = {
   3: 'A tile can look right and still block the path. Drag a fruit back to the tray to take it off.',
-  4: 'Few clues. Count the empty tiles before you choose a way round.',
+  4: 'No Apple on the board? It can start on any tile you like. Count the empty tiles before you choose a way round.',
   6: 'You can build the path in both directions.',
   8: 'Look for corner tiles. The path needs a way in and a way out.',
   12: 'A tile with only two free neighbours is a tunnel. The path must run through it.',
@@ -339,7 +339,7 @@ function startLevel(l) {
   if (!check.ok) { console.error('Level ' + l, check.errors); return; }     // a broken board is never shown
   L = l; lv = def; n = def.cells.length; world = worldOf(l); setMood(world); ({ way: adj, touch } = E.maps(def)); mate = E.partners(n, def.links); $('levelName').textContent = 'Level ' + l; $('game').classList.toggle('hard', SUPER_HARD.includes(l)); $('blaze').hidden = true;
   Sound.hush(); unshout(); const kept = keptBoard(l, def); back = !!kept; count = { hints: kept ? kept.hints || 0 : 0, wrong: kept ? kept.wrong || 0 : 0 }; backing = !!(kept && kept.backing); seconds = kept ? kept.seconds || 0 : 0; $('game').hidden = false;
-  showLock(); showLetters(); resetBoard(kept); show('game', () => { fit(); enter(); });
+  showLock(); showBadges(); resetBoard(kept); show('game', () => { fit(); enter(); });
   fit(); comeIn();
 }
 /* a level comes in as one: tiles, gates, fruits and the tray together, while the screen fades in */
@@ -439,12 +439,15 @@ function tip(l) {                                                         // the
 }
 /* Levels 1 and 2 teach the game. A card explains the goal, every fruit wears its first letter, and the next fruit, the fruits it has to touch
    and the tiles it may stand on light up. Level 1 shows each move with a hand; level 2 leaves the choice to the player. */
-const teaching = () => L < 3, letter = f => nameOf(f)[0], badge = f => `<b class="abc" aria-hidden="true">${letter(f)}</b>`;
+const teaching = () => L < 3, letter = f => numbersOn() ? f + 1 : nameOf(f)[0];           // what the lessons call a fruit: by its letter, or by its number where numbers are shown
+/* dark figures on a light peel, white ones on a dark peel */
+const inkOn = c => { const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); return r * 0.3 + g * 0.59 + b * 0.11 > 150 ? '#3b2358' : '#fff'; };
+const badge = f => `<b class="abc" aria-hidden="true">${nameOf(f)[0]}</b><b class="abc no" style="background:${FRUITS[f].peel};color:${inkOn(FRUITS[f].peel)}" aria-hidden="true">${f + 1}</b>`;
 const HOW = [null,
-  { title: 'How to play', go: 'Show me', steps: ['<b>The goal:</b> fill every tile, and make one path of fruits.', '<b>The order:</b> the path follows the ABC. <i>A</i>pple, <i>B</i>anana, <i>C</i>herry…', '<b>The rule:</b> each fruit must touch the letter before it and the letter after it.'],
-    demo: [[0, 0, 0], [1, 0, 1], [2, 0, 2], [3, 0, 3], [4, 0, 4]] },
-  { title: 'Where does it go?', go: 'Let me try', steps: ['<b>Gold tiles</b> are clues. They are always right and never move.', '<b>Find the next letter.</b> After <i>A</i> comes <i>B</i>, so the Banana goes on a tile that touches the Apple.', '<b>Think ahead.</b> The path must pass through every tile. Wrong way? Drag a fruit back to the tray.'],
-    demo: [[1, 0, 0, 'full fixed'], [2, 0, 1, 'aim'], [1.5, 1, -1, 'aim'], [2.5, 1, -1], [3, 0, -1]] }];
+  () => ({ title: 'How to play', go: 'Show me', steps: ['<b>The goal:</b> fill every tile, and make one path of fruits.', numbersOn() ? '<b>The order:</b> the path follows the numbers. Apple is <i>1</i>, Banana is <i>2</i>, Cherry is <i>3</i>…' : '<b>The order:</b> the path follows the ABC. <i>A</i>pple, <i>B</i>anana, <i>C</i>herry…', `<b>The rule:</b> each fruit must touch the ${numbersOn() ? 'number' : 'letter'} before it and the ${numbersOn() ? 'number' : 'letter'} after it.`],
+    demo: [[0, 0, 0], [1, 0, 1], [2, 0, 2], [3, 0, 3], [4, 0, 4]] }),
+  () => ({ title: 'Where does it go?', go: 'Let me try', steps: ['<b>Gold tiles</b> are clues. They are always right and never move.', `<b>Find the next ${numbersOn() ? 'number' : 'letter'}.</b> After <i>${letter(0)}</i> comes <i>${letter(1)}</i>, so the Banana goes on a tile that touches the Apple.`, '<b>Think ahead.</b> The path must pass through every tile. Wrong way? Drag a fruit back to the tray.'],
+    demo: [[1, 0, 0, 'full fixed'], [2, 0, 1, 'aim'], [1.5, 1, -1, 'aim'], [2.5, 1, -1], [3, 0, -1]] })];
 /* level 101 introduces Linked Fruits with the pair of that very level */
 HOW[E.LINKS_FROM] = () => { const [a, b] = lv.links[0], A = nameOf(a), B = nameOf(b); return { title: 'Linked Fruits', go: 'Let me try',
   steps: [`<b>Same number, same colour.</b> <i>${A}</i> and <i>${B}</i> are a linked pair.`, '<b>They must touch.</b> In the end their tiles share an edge.', '<b>Place one, and tiles glow for a moment.</b> The partner may go on any of them. Pick it up to see them again.'],
@@ -479,7 +482,7 @@ function lesson() {
   stopHand(); light(); const bad = astray();
   if (bad >= 0) return coach(`Careful! This way a tile stays empty. Drag the ${nameOf(bad)} back to the tray and try another tile.`);
   const f = nextFruit(); if (f < 0) return; const X = letter(f), a = f > 0 && pos[f - 1] >= 0 ? f - 1 : -1, z = f + 1 < n && pos[f + 1] >= 0 ? f + 1 : -1, many = tiles.filter(t => t.classList.contains('aim')).length;
-  if (L === 1) coach(f === 1 ? 'After A comes B. The Banana goes on the glowing tile: it touches both A and C.' : `Now ${X}! The ${nameOf(f)} touches both ${letter(a)} and ${letter(z)}. Last tile!`);
+  if (L === 1) coach(f === 1 ? `After ${letter(0)} comes ${X}. The Banana goes on the glowing tile: it touches both ${letter(0)} and ${letter(2)}.` : `Now ${X}! The ${nameOf(f)} touches both ${letter(a)} and ${letter(z)}. Last tile!`);
   else if (pos.filter(c => c < 0).length === 1) coach(`Only ${X} is left. Put it in and the path is complete!`);
   else if (many > 1) coach(`${a >= 0 ? `After ${letter(a)} comes ${X}` : `Before ${letter(z)} comes ${X}`}. ${many} tiles touch it. Pick the one that leaves no tile behind.`);
   else coach(`${a >= 0 ? `After ${letter(a)} comes ${X}` : `Before ${letter(z)} comes ${X}`}: the ${nameOf(f)}. Only one tile fits.`);
@@ -653,7 +656,7 @@ function illegal(f, c, base) {
   const near = [f - 1, f + 1].filter(g => g >= 0 && g < n), on = near.filter(g => base[g] >= 0);
   const m = mate[f], apart = m >= 0 && base[m] >= 0 && E.canPlace(adj, base, f, c);          // fine for the alphabet, but not for the chain
   const walled = lv.portals.length && on.some(g => !adj[c].includes(base[g]) && E.neighbours(lv.cells)[c].includes(base[g]));
-  coach(base.includes(c) ? 'That tile is taken.' : apart ? `${nameOf(f)} is linked to ${nameOf(m)}. They have to touch${adj[c].includes(base[m]) ? ', and a portal is not enough' : ''}.` : walled ? 'The path cannot cross where a portal stands. It has to go through.' : on.length ? `${nameOf(f)} has to touch ${on.map(nameOf).join(' and ')}${lv.portals.length ? ', or reach it through a portal' : ''}.` : `${nameOf(f)} has to wait for ${near.map(nameOf).join(' or ')}.`, 3.5);
+  coach(base.includes(c) ? 'That tile is taken.' : apart ? `${nameOf(f)} is linked to ${nameOf(m)}. They have to touch${adj[c].includes(base[m]) ? ', and a portal is not enough' : ''}.` : walled ? 'The path cannot cross where a portal stands. It has to go through.' : on.length ? `${nameOf(f)} has to touch ${on.map(nameOf).join(' and ')}${lv.portals.length ? ', or reach it through a portal' : ''}.` : `${nameOf(f)} has to wait for ${near.map(nameOf).join(' or ')}.${base[0] < 0 ? ' Only Apple can start anywhere.' : ''}`, 3.5);
 }
 /* a placed fruit flies back to its tray place */
 function sendHome(f, from) {
@@ -670,7 +673,7 @@ function wrongTurn(gone) { if (!backing && gone.some(f => pos[f] !== lv.solution
 function takeBack(f, from) {
   if (locks.has(f)) return toggleLock(f); const r = E.removeFruit(pos, held(f), f); if (!r.removed.length) return;
   snapshot(); wrongTurn(r.removed); combo = streak = 0; owed = null; hinted = null; r.removed.forEach((x, i) => sendHome(x, i ? null : from)); pos = r.pos; refresh(); Sound.undo();
-  if (r.removed.length > 1) coach(`${r.removed.slice(1).map(nameOf).join(', ')} lost the link to a clue and went back too.`, 4); else coach('');
+  if (r.removed.length > 1) coach(`${r.removed.slice(1).map(nameOf).join(', ')} lost the link to the path and went back too.`, 4); else coach('');
   learn(r.removed.length > 1 ? 3600 : 600);
 }
 $('undo').onclick = () => {
@@ -696,10 +699,10 @@ const PAD = '<svg class="pad" aria-hidden="true"><use href="#i-padlock"/></svg>'
 function drawPads() { if ($('pads') && W1) $('pads').innerHTML = [...locks].map(f => PAD.replace('<svg ', `<svg data-fruit="${f}" style="font-size:${W1}px;${spotOf(...centre(pos[f]))}" `)).join(''); }
 /* The lock is an extra: it is in the tools only for those who switch it on in the settings of their phone. Switched off, it lets go of every fruit, and each stays where it is. */
 const LOCKING = 'fruitpath.lock', lockOn = () => { try { return localStorage.getItem(LOCKING) === '1'; } catch (e) { return false; } };
-/* For anyone who finds the alphabet hard: every fruit wears its letter, in all levels. Like the lock, a setting of this device. The letters are always there and css shows them, so the switch works in the middle of a level too. */
-const LETTERS = 'fruitpath.letters', lettersOn = () => { try { return localStorage.getItem(LETTERS) === '1'; } catch (e) { return false; } };
-function showLetters() { app.classList.toggle('letters', teaching() || lettersOn()); app.classList.toggle('always', lettersOn()); }
-$('abcOn').onchange = e => { try { localStorage.setItem(LETTERS, e.target.checked ? '1' : '0'); } catch (x) { /* storage blocked */ } e.target.checked = lettersOn(); Sound.click(); showLetters(); };
+/* For anyone who finds the alphabet hard: every fruit wears its place in the order (A is 1, B is 2…), in all levels. Like the lock, a setting of this device. The numbers are always there and css shows them, so the switch works in the middle of a level too. */
+const NUMBERS = 'fruitpath.letters', numbersOn = () => { try { return localStorage.getItem(NUMBERS) === '1'; } catch (e) { return false; } };
+function showBadges() { app.classList.toggle('letters', teaching() && !numbersOn()); app.classList.toggle('numbers', numbersOn()); }
+$('numOn').onchange = e => { try { localStorage.setItem(NUMBERS, e.target.checked ? '1' : '0'); } catch (x) { /* storage blocked */ } e.target.checked = numbersOn(); Sound.click(); showBadges(); if (screen === 'game') learn(300); };
 function showLock() { const on = lockOn() && !teaching(); $('lock').hidden = !on; $('lock').parentNode.classList.toggle('four', on); }
 $('lockOn').onchange = e => { try { localStorage.setItem(LOCKING, e.target.checked ? '1' : '0'); } catch (x) { /* storage blocked */ } e.target.checked = lockOn(); Sound.click(); showLock(); if (!lockOn() && lv && pos) { arm(false); locks.forEach(f => loose.add(f)); locks.clear(); if (screen === 'game' && !busy) refresh(); } };
 function arm(on) { armed = on; $('lock').classList.toggle('on', on); $('lock').setAttribute('aria-pressed', on); }
@@ -819,6 +822,18 @@ $('game').addEventListener('keydown', e => {      // keyboard: Enter picks and p
   if (t && (e.key === 'Backspace' || e.key === 'Delete')) { const f = pos.indexOf(+t.dataset.cell); if (f >= 0) takeBack(f); }
 });
 document.addEventListener('touchmove', e => { if (!e.target.closest('#mapScroll,#shopList,#pack .panel,#players .panel,#howto .panel,input')) e.preventDefault(); }, { passive: false });
+/* The page never grows. Safari does not always keep to the rules in the page's head and in the css: the second of two quick taps, and two fingers, are kept from it here.
+   A tap that is kept from Safari would press nothing, so what lies under it is pressed from here. */
+{
+  let last = 0, x = 0, y = 0;
+  document.addEventListener('touchstart', e => { x = e.touches[0].clientX; y = e.touches[0].clientY; if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false, capture: true });
+  document.addEventListener('touchend', e => {
+    const t = e.changedTouches[0], quick = e.timeStamp - last < 450, still = Math.hypot(t.clientX - x, t.clientY - y) < 12; last = still ? e.timeStamp : 0;
+    if (!quick || !still || !e.cancelable || e.target.closest('input,textarea,claude-share')) return;
+    e.preventDefault(); const b = e.target.closest('button,a,label,[role=button]'); if (b) b.click();
+  }, { passive: false, capture: true });
+  ['gesturestart', 'gesturechange', 'dblclick'].forEach(k => document.addEventListener(k, e => e.preventDefault(), { passive: false }));
+}
 document.addEventListener('contextmenu', e => e.preventDefault());
 
 /* ---------- winning ---------- */
@@ -1012,7 +1027,7 @@ $('unlockStay').onclick = () => { Sound.click(); closeOverlay('unlocked'); };
 
 /* ---------- settings ---------- */
 const SLIDERS = [['volMusic', 'music'], ['volSfx', 'sfx'], ['volVoice', 'voice']];
-function syncSettings() { SLIDERS.forEach(([i, k]) => { $(i).value = save[k] * 100; $(i).style.setProperty('--v', save[k] * 100 + '%'); }); $('mute').checked = save.mute; $('talk').checked = save.talk; $('volVoice').disabled = !save.talk; $('vib').checked = save.vib; $('lockOn').checked = lockOn(); $('abcOn').checked = lettersOn(); $('reset').textContent = 'Erase progress'; }
+function syncSettings() { SLIDERS.forEach(([i, k]) => { $(i).value = save[k] * 100; $(i).style.setProperty('--v', save[k] * 100 + '%'); }); $('mute').checked = save.mute; $('talk').checked = save.talk; $('volVoice').disabled = !save.talk; $('vib').checked = save.vib; $('lockOn').checked = lockOn(); $('numOn').checked = numbersOn(); $('reset').textContent = 'Erase progress'; }
 SLIDERS.forEach(([i, k]) => { $(i).oninput = e => { save[k] = e.target.value / 100; e.target.style.setProperty('--v', e.target.value + '%'); applySound(); }; $(i).onchange = () => { store(); if (k === 'sfx') Sound.pop(2); if (k === 'voice') Sound.say('good', { delay: 0, must: true }); }; });
 $('talk').onchange = e => { save.talk = e.target.checked; $('volVoice').disabled = !save.talk; store(); applySound(); Sound.click(); if (save.talk) Sound.say('good', { must: true }); else Sound.hush(); };
 $('mute').onchange = e => { save.mute = e.target.checked; store(); applySound(); Sound.click(); };
