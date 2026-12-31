@@ -1004,12 +1004,12 @@ const chestsLeft = () => { const c = save.chest || {}; return CHEST.aDay - (c.da
 function gift() { const g = $('gift'), on = freeChest(); if (g.hidden === !on) return; g.hidden = !on; $('shopBtn').setAttribute('aria-label', on ? 'Fruit Shop, a free chest is waiting' : 'Fruit Shop'); if (on && !calm) gsap.fromTo(g, { scale: 0 }, { scale: 1, duration: 0.5, ease: 'back.out(2.5)', clearProps: 'transform' }); }
 const untilFree = () => { const m = nowThere().left; return `Free chest in ${m >= 60 ? Math.floor(m / 60) + 'h' : m + 'm'}`; };      // whole hours; minutes in the last hour only
 function chestCard() {
-  const have = Purse.coins(save), me = Players.cur(), free = freeChest(), left = CHEST.price - have, price = `${icon('coin')}${thousands(CHEST.price)}`;
+  const have = Purse.coins(save), me = Players.cur(), free = freeChest(), left = CHEST.price - have, price = `${icon('coin')}${thousands(CHEST.price)}`, more = `<small>You can buy ${chestsLeft()} more today</small>`;
   const foot = !me ? '<button class="btn sage big" id="openChest">Log in to open</button><small>Every player gets a free chest every day</small>'
     : free ? '<button class="btn sage big" id="openChest">Open for free</button><small>One free chest every day</small>'
     : chestsLeft() <= 0 ? `<button class="btn lav big" disabled>That is all for today</button>`
-    : left > 0 ? `<span class="foot"><span class="price">${price}</span><span class="saved"><i style="width:${Math.max(3, have / CHEST.price * 100)}%"></i><em>${thousands(left)} to go</em></span></span>`
-    : `<button class="btn ${sureChest ? 'coral' : 'honey'} big" id="openChest" aria-label="${sureChest ? 'Tap again to buy' : `Open a chest for ${thousands(CHEST.price)} coins`}">${sureChest ? 'Tap again to buy' : `Open for ${price}`}</button>`;
+    : left > 0 ? `<span class="foot"><span class="price">${price}</span><span class="saved"><i style="width:${Math.max(3, have / CHEST.price * 100)}%"></i><em>${thousands(left)} to go</em></span></span>${more}`
+    : `<button class="btn ${sureChest ? 'coral' : 'honey'} big" id="openChest" aria-label="${sureChest ? 'Tap again to buy' : `Open a chest for ${thousands(CHEST.price)} coins`}">${sureChest ? 'Tap again to buy' : `Open for ${price}`}</button>${more}`;
   return `<div class="chestCard"><div class="top">${free || !me ? '<span class="free">FREE</span>' : `<span class="timer"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.500 2"/></svg><span id="nextFree">${untilFree()}</span></span>`}<img src="img/chest-closed.webp" alt=""><button class="round lav" id="showOdds" aria-label="What can be inside?">?</button></div><div class="in"><b>Fruit Chest</b><p>Coins or a hint. There is always something inside!</p>${foot}</div></div>`;
 }
 function redrawChest() { const c = $('shopList').querySelector('.chestCard'); if (c) c.outerHTML = chestCard(); }
