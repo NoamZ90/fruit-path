@@ -177,7 +177,7 @@ function liveParts(w, box) {
 function buildMap(waiting) {
   const w = world, W = roadOf(w), el = $('mapWorld'), sc = $('mapScroll'), vw = app.clientWidth * W.zoom, k = vw / 960;
   const done = save.unlocked > lastOf(w), cur = Math.min(save.unlocked, lastOf(w)), ci = cur - firstOf(w), pc = (x, y) => `left:${x / 9.6}%;top:${y / W.h * 100}%`;
-  setMood(w); drawCoins(); $('worldName').textContent = W.name; $('worldRange').textContent = `Levels ${firstOf(w)}–${lastOf(w)}`; $('starTotal').textContent = starsIn(w);
+  setMood(w); drawCoins(); $('worldName').textContent = W.name; $('worldRange').textContent = `Levels ${firstOf(w)}–${lastOf(w)}`; $('starTotal').textContent = starsIn(w); $('starMax').textContent = '/' + PER_WORLD * 3;
   el.style.cssText = `aspect-ratio:960/${W.h};--nw:${W.node}%;--zoom:${W.zoom}`;
   const upto = W.pts.filter((_, i) => W.len * i / (W.pts.length - 1) <= W.at[ci]).map(p => p.map(v => v.toFixed(1)).join(' ')).join('L');
   let h = W.art.map((a, i) => `<img class="art" src="${a}" alt="" decoding="async" style="top:${i * 100 / W.art.length}%;--sh:${100 / W.art.length}%">`).join('') + `<svg class="trail" viewBox="0 0 960 ${W.h}"><path d="M${upto}" fill="none" stroke="#f6a9bd" stroke-opacity=".6" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/><path id="trailLine" d="M${upto}" fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round" stroke-dasharray="1 38"/></svg>`;
