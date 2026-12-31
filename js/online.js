@@ -12,7 +12,7 @@ const Online = (() => {
     let r, j = null; const stop = new AbortController(), t = setTimeout(() => stop.abort(), 15000);
     try { r = await fetch(URL + path, { method, keepalive, signal: stop.signal, headers: { apikey: PUBLIC_KEY, 'Content-Type': 'application/json', Prefer: 'return=minimal', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: body && JSON.stringify(body) }); const s = await r.text(); j = s ? JSON.parse(s) : null; }
     catch (e) { throw fail('offline'); } finally { clearTimeout(t); }
-    if (!r.ok) throw fail((j && (j.error_code || j.code || j.error)) + '', r.status); return j;
+    if (!r.ok) throw Object.assign(fail((j && (j.error_code || j.code || j.error)) + '', r.status), { why: j && j.message }); return j;
   }
   const session = j => ({ token: j.access_token, refresh: j.refresh_token, until: Date.now() + j.expires_in * 1000 - 60000, id: j.user.id });
   /* A mark of this phone for every player who has logged in here: wrong guesses made on other phones then cannot lock the player out on this one. */
@@ -41,6 +41,7 @@ const Online = (() => {
       const name = r[0].name; if (!marks()[markOf(name)]) token().then(t => act({ action: 'device' }, t)).then(j => mark(name, j.device)).catch(() => {});      // logged in before there were marks
       return { id: ses.id, ...r[0] }; },
     push: (save, keepalive) => mine(row(), { method: 'PATCH', body: { save }, keepalive }),
+    chest: buy => mine('/rest/v1/rpc/open_chest', { body: { buy } }),            // the server draws the prize, counts and writes it down
     async remove(password) { await act({ action: 'delete', password }, await token()); keep(null); },
     logout() { const t = ses && ses.token; keep(null); if (t) call('/auth/v1/logout?scope=local', { token: t }).catch(() => {}); },
   };

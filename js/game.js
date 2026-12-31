@@ -162,10 +162,10 @@ async function warmUp() {
 }
 /* The parts of a map that move: sails, a balloon, a water wheel, lanterns… The phone's graphics chip moves them on its own (only transform and
    opacity change), and whatever is out of sight stands still (watchMoving). */
-const liveArt = (w, name) => `img/map${w + 1}-${name}.webp`, liveFiles = w => WORLDS[w].live.map(p => liveArt(w, p[0]));
+const liveArt = (w, name) => `img/map${w + 1}-${name}.webp`, liveFiles = w => [...WORLDS[w].live.map(p => liveArt(w, p[0])), ...WORLDS[w].falls.map((_, n) => liveArt(w, 'fall' + n))];
 function liveParts(w, box) {
   const W = WORLDS[w], pic = n => `<img src="${liveArt(w, n)}" alt="" decoding="async">`;
-  return W.glow.map(([x, y, s], i) => `<i class="live light" style="${box(x - s / 2, y - s / 2, s, s)};--t:${-i * 0.9}s"></i>`).join('') + W.live.map(([n, how, x, y, a, b], i) => `<div class="live ${how}" style="${box(x, y, a, b)};--t:${-i * 1.7}s${how === 'wheel' ? `;font-size:${app.clientWidth * W.zoom / 960 * 18.5}px` : ''}">${how.startsWith('swim') ? `<div class="lane">${pic(n)}</div>` : how !== 'wheel' ? pic(n)
+  return W.glow.map(([x, y, s], i) => `<i class="live light" style="${box(x - s / 2, y - s / 2, s, s)};--t:${-i * 0.9}s"></i>`).join('') + W.live.map(([n, how, x, y, a, b], i) => `<div class="live ${how}" style="${box(x, y, a, b)};--t:${-i * 1.7}s${how === 'wheel' ? `;font-size:${app.clientWidth * W.zoom / 960 * 18.5}px` : ''}">${how.startsWith('swim') || how === 'hammock' ? `<div class="lane">${pic(n)}</div>` : how !== 'wheel' ? pic(n)
     /* seen from the side: two wheels, squeezed, one behind the other, and the boards between them, which stay level while they go round */
     : `<div class="rim back">${pic('wheelback')}</div><div class="rim"><div class="boards">${[...Array(8)].map((_, k) => `<i style="transform:rotate(${k * 45}deg) translateX(5.2em) rotate(${-k * 45}deg)"><b></b></i>`).join('')}</div></div><div class="rim">${pic(n)}</div>`}</div>`).join('')
     + (W.bubbles || []).map(([x, y], i) => `<div class="live bubbles" style="${box(x - 30, y - 330, 60, 330)};--t:${-i * 1.3}s">${'<i></i>'.repeat(4)}</div>`).join('')
@@ -182,7 +182,7 @@ function buildMap(waiting) {
   const upto = W.pts.filter((_, i) => W.len * i / (W.pts.length - 1) <= W.at[ci]).map(p => p.map(v => v.toFixed(1)).join(' ')).join('L');
   let h = W.art.map((a, i) => `<img class="art" src="${a}" alt="" decoding="async" style="top:${i * 100 / W.art.length}%;--sh:${100 / W.art.length}%">`).join('') + `<svg class="trail" viewBox="0 0 960 ${W.h}"><path d="M${upto}" fill="none" stroke="#f6a9bd" stroke-opacity=".6" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/><path id="trailLine" d="M${upto}" fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round" stroke-dasharray="1 38"/></svg>`;
   h += liveParts(w, (x, y, a, b) => `${pc(x, y)};width:${a / 9.6}%;height:${b / W.h * 100}%`);
-  h += W.falls.map(([x, y, a, b]) => `<div class="fall" style="${pc(x, y)};width:${a / 9.6}%;height:${b / W.h * 100}%"></div>`).join('') + `<div class="portal" style="${pc(W.portal[0], W.portal[1])};width:${W.portal[2] / 9.6}%"></div>`;
+  h += W.falls.map(([x, y, a, b], n) => `<div class="fall" style="${pc(x, y)};width:${a / 9.6}%;height:${b / W.h * 100}%;-webkit-mask-image:url(${liveArt(w, 'fall' + n)});mask-image:url(${liveArt(w, 'fall' + n)})"></div>`).join('') + `<div class="portal" style="${pc(W.portal[0], W.portal[1])};width:${W.portal[2] / 9.6}%"></div>`;
   h += W.glints.map(([x, y], i) => `<i class="glint" style="${pc(x, y)};animation-delay:${-i * 0.37}s"></i>`).join('');
   h += W.deco.map(([f, x, y], i) => `<div class="deco" style="${pc(x, y)}"><img src="${art(f)}" alt="" style="animation-delay:${-i * 0.45}s"></div>`).join('');
   W.spots.forEach(([x, y], i) => {
@@ -969,6 +969,7 @@ async function arrive(w, o, ring) {
 const thousands = v => Math.round(v).toLocaleString('en-US');
 let shown = null, coinTween;                                             // the balance as it is on the screen now; it runs towards the real one
 function drawCoins(now) {
+  gift(); if (opening && !now) return;                                      // the prize is still in the chest
   const to = Purse.coins(save), put = v => { shown = v; document.querySelectorAll('.coins').forEach(b => { b.textContent = thousands(v); }); };
   if (coinTween) coinTween.kill(); if (shown === null || now || calm || shown === to) return put(to);
   const o = { v: shown }; coinTween = gsap.to(o, { v: to, duration: Math.min(1.4, 0.6 + Math.abs(to - shown) / 9000), delay: 0.25, ease: 'power2.out', onUpdate: () => put(o.v), onComplete: () => put(to) });
@@ -994,6 +995,59 @@ function hintCard() {
     ? `<button class="btn ${sureHint ? 'coral' : 'honey'}" id="buyHint" aria-label="${sureHint ? 'Tap again to buy' : `Buy one hint for ${thousands(HINT_PRICE)} coins`}">${sureHint ? 'Tap again to buy' : `Buy for ${icon('coin')}${thousands(HINT_PRICE)}`}</button>`
     : `<span class="foot"><span class="price">${icon('coin')}${thousands(HINT_PRICE)}</span><span class="saved"><i style="width:${Math.max(3, have / HINT_PRICE * 100)}%"></i><em>${thousands(left)} to go</em></span></span>`}</span></div>`;
 }
+/* Fruit chests. The day changes at midnight in Israel, for everybody; the server keeps the count, and the phone's clock only decides what the button says. */
+let sureChest = false, chestTimer, opening = false;
+const inIsrael = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+const nowThere = () => { const p = Object.fromEntries(inIsrael.formatToParts(new Date()).map(x => [x.type, x.value])); return { day: `${p.year}-${p.month}-${p.day}`, left: 1440 - p.hour * 60 - +p.minute }; };
+const freeChest = () => !!(Players.net && Players.cur()) && ((save.chest || {}).free || '') < nowThere().day;
+const chestsLeft = () => { const c = save.chest || {}; return CHEST.aDay - (c.day === nowThere().day ? c.n || 0 : 0); };
+function gift() { const g = $('gift'), on = freeChest(); if (g.hidden === !on) return; g.hidden = !on; $('shopBtn').setAttribute('aria-label', on ? 'Fruit Shop, a free chest is waiting' : 'Fruit Shop'); if (on && !calm) gsap.fromTo(g, { scale: 0 }, { scale: 1, duration: 0.5, ease: 'back.out(2.5)', clearProps: 'transform' }); }
+const untilFree = () => { const m = nowThere().left; return `Next free chest in ${m >= 60 ? Math.floor(m / 60) + 'h ' : ''}${m % 60}m`; };
+function chestCard() {
+  const have = Purse.coins(save), me = Players.cur(), free = freeChest(), left = CHEST.price - have, price = `${icon('coin')}${thousands(CHEST.price)}`;
+  const foot = !me ? '<button class="btn sage big" id="openChest">Log in to open</button><small>Every player gets a free chest every day</small>'
+    : free ? '<button class="btn sage big" id="openChest">Open for free</button><small>One free chest every day</small>'
+    : chestsLeft() <= 0 ? `<button class="btn lav big" disabled>That is all for today</button><small id="nextFree">${untilFree()}</small>`
+    : left > 0 ? `<span class="foot"><span class="price">${price}</span><span class="saved"><i style="width:${Math.max(3, have / CHEST.price * 100)}%"></i><em>${thousands(left)} to go</em></span></span><small id="nextFree">${untilFree()}</small>`
+    : `<button class="btn ${sureChest ? 'coral' : 'honey'} big" id="openChest" aria-label="${sureChest ? 'Tap again to buy' : `Open a chest for ${thousands(CHEST.price)} coins`}">${sureChest ? 'Tap again to buy' : `Open for ${price}`}</button><small id="nextFree">${untilFree()}</small>`;
+  return `<div class="chestCard"><div class="top">${free || !me ? '<span class="free">FREE</span>' : ''}<img src="img/chest-closed.webp" alt=""><button class="round lav" id="showOdds" aria-label="What can be inside?">?</button></div><div class="in"><b>Fruit Chest</b><p>Coins or a hint. There is always something inside!</p>${foot}</div></div>`;
+}
+function redrawChest() { const c = $('shopList').querySelector('.chestCard'); if (c) c.outerHTML = chestCard(); }
+/* a new day may begin while the game is open */
+setInterval(() => { if (document.hidden || opening) return; gift(); if ($('shop').hidden) return; const t = $('nextFree'); if (t && freeChest()) redrawChest(); else if (t) t.textContent = untilFree(); }, 20000);
+$('oddsList').innerHTML = CHEST.odds.map(([p, c]) => `<div class="${p < 5 ? 'rare' : ''}">${icon(c ? 'coin' : 'bulb')}<b>${c ? thousands(c) : '1 hint'}</b>${p < 5 ? '<i>rare</i>' : ''}<em>${p}%</em></div>`).join('');
+function tapChest() {
+  if (opening) return; clearTimeout(chestTimer); if (!Players.cur()) { Sound.click(); return openPlayers(); }
+  const free = freeChest(); if (!free && Purse.coins(save) < CHEST.price) return redrawChest();
+  if (!free && !sureChest) { sureChest = true; Sound.click(); redrawChest(); chestTimer = setTimeout(() => { sureChest = false; redrawChest(); }, 4000); return; }
+  sureChest = false; Sound.click(); openChest(!free);
+}
+async function openChest(buy) {
+  opening = true; const o = $('chest'), box = $('chestBox'), shut = box.querySelector('.shut'), wide = box.querySelector('.wide'), won = $('chestWon'), ok = $('chestOk'), title = $('chestTitle'), rays = o.querySelector('.rays');
+  store(); gsap.set([shut, wide, won, ok, title, rays, box], { clearProps: 'all' }); gsap.set([wide, won, ok, rays], { autoAlpha: 0 }); title.textContent = ''; won.innerHTML = ''; o.hidden = false; const asked = Players.chest(buy).then(r => ({ r }), e => ({ e }));
+  gsap.fromTo(o, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.25, clearProps: 'opacity,visibility' });
+  if (!calm) gsap.fromTo(shut, { y: -320, scaleY: 1.1 }, { y: 0, scaleY: 1, duration: 0.6, ease: 'bounce.out' }); setTimeout(() => { Sound.pop(2); buzz(20); }, calm ? 0 : 230);
+  await wait(calm ? 0.3 : 0.7); const shake = calm ? null : gsap.timeline({ repeat: -1, repeatDelay: 0.18, onRepeat: () => buzz(12) }).to(shut, { rotation: -4, x: -5, duration: 0.07 }).to(shut, { rotation: 4, x: 5, scaleY: 1.03, duration: 0.09, repeat: 3, yoyo: true }).to(shut, { rotation: 0, x: 0, scaleY: 1, duration: 0.08 });
+  const [{ r, e }] = await Promise.all([asked, wait(calm ? 0.2 : 1.25)]); if (shake) shake.kill();
+  if (!r) {                                                                  // nothing was opened and nothing was paid
+    opening = false; closeOverlay('chest'); if (!e || e.code === 'logged_out') return; const no = e.why; drawCoins(); redrawChest(); Sound.error(); const t = $('shopList').querySelector('.chestCard p');
+    if (t) { t.className = 'oops'; t.textContent = no === 'no_free' ? 'Today\'s free chest was opened already.' : no === 'enough_today' ? 'You opened all the chests of today.' : no === 'no_coins' ? 'Not enough coins yet.' : e.code === 'offline' ? 'No connection. Check your internet and try again.' : 'Something went wrong. Try again in a minute.'; } return;
+  }
+  const s = Purse.join(Object.assign(fresh(), r.save)); save = s; store(); showHints(); const big = r.coins >= 1000;
+  if (!calm) await new Promise(f => gsap.timeline({ onComplete: f }).to(shut, { scaleY: 0.84, scaleX: 1.08, rotation: 0, x: 0, duration: 0.16, ease: 'power2.out' }).to(shut, { scaleY: 1.16, scaleX: 0.95, duration: 0.1, ease: 'power2.in' }));
+  gsap.set(shut, { autoAlpha: 0 }); gsap.set(wide, { autoAlpha: 1 }); if (!calm) gsap.fromTo(wide, { scaleY: 1.14, scaleX: 0.95 }, { scaleY: 1, scaleX: 1, duration: 0.8, ease: 'elastic.out(1.1,.4)' });
+  title.textContent = r.coins === 2000 ? 'Wow, the rare prize!' : 'You got'; won.innerHTML = r.coins ? `${icon('coin')}<b>${thousands(r.coins)}</b>` : `${icon('bulb')}<b>1 hint</b>`;
+  const p = local(box); Sound.sparkle(); buzz([20, 40, 20, 40, 60]); FX.sparkle(p.x, p.y, 26, '#ffe169', 170); FX.confetti(r.coins === 2000 ? 220 : big ? 140 : 70);
+  gsap.to(rays, { autoAlpha: 1, duration: 0.5 }); if (calm) gsap.set(won, { autoAlpha: 1 }); else { gsap.set(won, { autoAlpha: 1 }); gsap.fromTo(won, { y: 170, scale: 0.2 }, { y: 0, scale: 1, duration: 0.75, ease: 'back.out(1.7)' }); gsap.fromTo(title, { scale: 0 }, { scale: 1, duration: 0.5, delay: 0.25, ease: 'back.out(2)' }); }
+  if (big || !r.coins) Sound.say('wow', { delay: 0.35 }); if (r.coins === 2000) setTimeout(() => { if (!o.hidden) FX.confetti(180); }, 700);
+  gsap.fromTo(ok, { scale: calm ? 1 : 0 }, { scale: 1, autoAlpha: 1, duration: 0.5, delay: calm ? 0 : 0.7, ease: 'back.out(2)' }); ok.focus({ preventScroll: true });
+  ok.onclick = () => {
+    ok.onclick = null; Sound.click(); opening = false; const from = local(won), n = r.coins ? Math.min(14, 5 + Math.round(r.coins / 150)) : 1; closeOverlay('chest'); drawShop(); const to = local(r.coins ? $('shop').querySelector('.coinPill svg') : $('shopList').querySelector('.bulb'));
+    if (r.coins) drawCoins(); if (calm) return;
+    for (let i = 0; i < n; i++) { const c = document.createElement('div'); c.className = 'flyCoin'; c.innerHTML = icon(r.coins ? 'coin' : 'bulb'); $('fxFruit').append(c); gsap.fromTo(c, { x: from.x - 14 + (i % 4 - 1.5) * 16, y: from.y - 14 + (i % 3 - 1) * 12, scale: r.coins ? 1.1 : 1.8 }, { x: to.x - 14, y: to.y - 14, scale: 0.8, rotation: r.coins ? 200 : 0, duration: 0.6, delay: i * 0.045, ease: 'power2.in', onComplete: () => { if (!i) FX.sparkle(to.x, to.y, 16, '#ffe169', 80); c.remove(); } }); }
+    if (r.coins) setTimeout(() => Sound.buy(), 420); else setTimeout(() => { Sound.pop(4); const h = $('hintsHeld'); if (h) gsap.fromTo(h.parentNode, { scale: 1.3 }, { scale: 1, duration: 0.7, ease: 'elastic.out(1.2,.4)', clearProps: 'transform' }); }, 620);
+  };
+}
 function redrawHint() { const c = $('shopList').querySelector('.hintCard'); if (c) c.outerHTML = hintCard(); }
 function tapHint() {
   clearTimeout(sureTimer); if (!sureHint) { sureHint = true; Sound.click(); redrawHint(); sureTimer = setTimeout(() => { sureHint = false; redrawHint(); }, 4000); return; }
@@ -1011,7 +1065,7 @@ function drawShop() {
       + (mine.length < 2 ? '<p class="none">Collections you buy in the shop wait for you here.</p>' : '');
     return;
   }
-  $('shopList').innerHTML = hintCard() + [...SKINS.filter(s => !s.off || owned(s.id)), CLASSIC].map(s => {
+  $('shopList').innerHTML = (Players.net ? `<h3>Chests</h3>${chestCard()}<h3>Hints</h3>` : '') + hintCard() + (Players.net ? '<h3>Fruit collections</h3>' : '') + [...SKINS.filter(s => !s.off || owned(s.id)), CLASSIC].map(s => {
     const st = stateOf(s), left = s.price - have, foot = st === 'on' ? '<span class="tag on">Equipped</span>' : st === 'owned' ? '<span class="tag">Owned</span>' : priceTag(s);
     return `<button class="pack ${s.id || 'classic'} ${st}" data-pack="${s.id}" aria-label="${s.name}, ${{ on: 'equipped', owned: 'owned', can: `${thousands(s.price)} coins, you can buy it`, locked: `${thousands(s.price)} coins, ${thousands(left)} to go` }[st]}">
       <span class="stage"><i class="awning"></i>${(TRIO[s.id] || TRIO['']).map(f => `<img src="${artIn(f, s.id)}" alt="">`).join('')}${st === 'locked' ? `<span class="lock">${icon('lock')}</span>` : ''}</span>
@@ -1020,7 +1074,7 @@ function drawShop() {
 }
 ['tabAll', 'tabMine'].forEach((t, i) => { $(t).onclick = () => { if (locker === !!i) return; locker = !!i; Sound.click(); drawShop(); $('shopList').scrollTop = 0; if (!calm) gsap.from($('shopList').children, { scale: 0.9, autoAlpha: 0, duration: 0.3, stagger: 0.03, ease: 'back.out(1.6)', clearProps: 'all' }); }; });
 function openShop() {
-  locker = sureHint = false;
+  locker = sureHint = sureChest = false;
   drawCoins(true); drawShop(); const o = $('shop'); o.hidden = false; $('shopList').scrollTop = 0;
   gsap.fromTo(o, { yPercent: 100 }, { yPercent: 0, duration: 0.42, ease: 'power3.out', clearProps: 'transform' });
   if (!calm) gsap.from([...$('shopList').children].slice(0, 4), { y: 70, autoAlpha: 0, duration: 0.5, delay: 0.15, stagger: 0.07, ease: 'back.out(1.5)', clearProps: 'all' });
@@ -1042,7 +1096,7 @@ function openPack(id) {
 function equip(id) {
   if (!owned(id)) return; save.skin = id; store(); reskin(); drawWho(); drawShop(); Sound.sparkle(); buzz(20);
 }
-$('shopList').addEventListener('click', e => { if (e.target.closest('#buyHint')) return tapHint(); const c = e.target.closest('.pack'); if (!c) return;
+$('shopList').addEventListener('click', e => { if (e.target.closest('#buyHint')) return tapHint(); if (e.target.closest('#openChest')) return tapChest(); if (e.target.closest('#showOdds')) { Sound.click(); return openOverlay('odds'); } const c = e.target.closest('.pack'); if (!c) return;
   if (c.dataset.wear !== undefined) { const id = c.dataset.wear; if (id === save.skin) return Sound.click(); equip(id); const n = $('shopList').querySelector('.pack.on'), p = local(n); FX.sparkle(p.x, p.y, 18, '#fff6a0', 110); gsap.fromTo(n, { scale: 0.93 }, { scale: 1, duration: 0.5, ease: 'elastic.out(1.2,.5)', clearProps: 'transform' }); return; }
   Sound.click(); openPack(c.dataset.pack); });
 $('packGo').onclick = () => {
@@ -1084,11 +1138,11 @@ $('reset').onclick = e => {
 };
 document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => {
   const a = b.dataset.act; if (drag) return; Sound.click();
-  if (a === 'settings') { syncSettings(); openOverlay('settings'); } else if (a === 'close') closeOverlay('settings'); else if (a === 'closeWorlds') closeOverlay('worlds'); else if (a === 'shop') openShop(); else if (a === 'closeShop') closeShop(); else if (a === 'closePack') closeOverlay('pack'); else if (a === 'closePlayers') { if (face === 'code') $('codeDone').click(); else closeOverlay('players'); }
+  if (a === 'settings') { syncSettings(); openOverlay('settings'); } else if (a === 'close') closeOverlay('settings'); else if (a === 'closeWorlds') closeOverlay('worlds'); else if (a === 'shop') openShop(); else if (a === 'closeShop') closeShop(); else if (a === 'closePack') closeOverlay('pack'); else if (a === 'closeOdds') closeOverlay('odds'); else if (a === 'closePlayers') { if (face === 'code') $('codeDone').click(); else closeOverlay('players'); }
   else { if (screen === 'game') { stopHand(); coach(''); } show(a); }
 }));
-['settings', 'worlds', 'players', 'pack'].forEach(o => $(o).addEventListener('click', e => { if (e.target === $(o) && !(o === 'players' && face === 'code')) closeOverlay(o); }));
-addEventListener('keydown', e => { if (e.key === 'Escape') if (!$('howto').hidden) explained(); else if (!$('shop').hidden && $('pack').hidden && $('unlocked').hidden) closeShop(); else ['settings', 'worlds', 'players', 'pack'].forEach(o => $(o).hidden || closeOverlay(o)); });
+['settings', 'worlds', 'players', 'pack', 'odds'].forEach(o => $(o).addEventListener('click', e => { if (e.target === $(o) && !(o === 'players' && face === 'code')) closeOverlay(o); }));
+addEventListener('keydown', e => { if (e.key === 'Escape') if (!$('howto').hidden) explained(); else if (opening) return; else if (!$('shop').hidden && $('pack').hidden && $('unlocked').hidden && $('odds').hidden && $('players').hidden) closeShop(); else ['settings', 'worlds', 'players', 'pack', 'odds'].forEach(o => $(o).hidden || closeOverlay(o)); });
 
 /* ---------- players ---------- */
 const lastWorld = () => Math.min(worldOf(save.unlocked), WORLDS.filter(w => w.road).length - 1);
