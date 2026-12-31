@@ -80,7 +80,7 @@
       <div class="counts"><div class="starCount"><svg><use href="#i-star"/></svg><b id="starTotal">0</b><small id="starMax">/75</small></div>
       <button class="coinPill" data-act="shop" aria-label="Coins. Open the Fruit Shop"><svg><use href="#i-coin"/></svg><b class="coins">0</b></button></div>
     </header>
-    <button class="btn rose" id="shopBtn" data-act="shop"><svg><use href="#i-shop"/></svg>Fruit Shop</button>
+    <button class="btn rose" id="shopBtn" data-act="shop"><svg><use href="#i-shop"/></svg>Fruit Shop<b id="gift" hidden>1</b></button>
   </section>
 
   <section id="game" class="screen" aria-label="Puzzle" hidden>
@@ -163,6 +163,19 @@
       <div id="packGrid"></div>
       <button class="btn wide" id="packGo"></button><p id="packNote" role="status"></p>
     </div>
+  </div>
+  <div id="odds" class="overlay" role="dialog" aria-modal="true" aria-labelledby="oddsTitle" hidden>
+    <div class="panel">
+      <button class="round coral x" data-act="closeOdds" aria-label="Close"><svg><use href="#i-close"/></svg></button>
+      <h2 id="oddsTitle">What can be inside?</h2><div id="oddsList"></div>
+      <p>Every chest holds exactly one of these. The chances are the same for free and bought chests.</p>
+    </div>
+  </div>
+  <div id="chest" class="overlay" role="dialog" aria-modal="true" aria-label="Fruit Chest" hidden>
+    <div class="rays"></div>
+    <h3 id="chestTitle" role="status"></h3>
+    <div id="chestBox"><img class="shut" src="img/chest-closed.webp" alt="" loading="lazy"><img class="wide" src="img/chest-open.webp" alt="" loading="lazy"><div id="chestWon"></div></div>
+    <button class="btn sage big" id="chestOk">Yay!</button>
   </div>
   <div id="unlocked" class="overlay world" role="dialog" aria-modal="true" aria-label="New collection unlocked" hidden>
     <div class="rays"></div><div id="unlockRing" aria-hidden="true"></div>

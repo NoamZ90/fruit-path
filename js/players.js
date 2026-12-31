@@ -106,6 +106,17 @@ const Players = (() => {
     async remove(id, pass) { if (net) { await Online.remove(pass); clearTimeout(sendT); list = list.filter(p => p.id !== id); cur = null; dirty = false; write(); return; } const p = get(id); if (!p) return; p.gone = true; p.at = Date.now(); if (cur === id) cur = null; write(); push(p, 0); },
     /* after a purchase: send it now and read back what the server accepted */
     async confirm() { if (net && get(cur)) { await upload(); await sync(); } },
+    /* Opens a chest. What was played and bought here goes up first, so that the server counts the same coins. If the answer is lost on the way,
+       the difference between the two records tells what was inside: a chest is never opened for nothing. */
+    async chest(buy) {
+      const p = get(cur); if (!net || !p) throw Object.assign(new Error('logged_out'), { code: 'logged_out' });
+      const lost = () => Object.assign(new Error('offline'), { code: 'offline' }), was = Purse.box(p.save); await upload(); if (get(cur) !== p) return null; if (dirty) await upload(); if (dirty) throw lost();
+      let r; try { r = await Online.chest(buy); } catch (e) {
+        if (e.code !== 'offline') { if (e.code === 'logged_out') ended(); else sync(); throw e; }
+        await sync(); if (get(cur) !== p) return null; const c = Purse.box(p.save); if (c.k !== was.k + 1) throw e; return { coins: c.won - was.won, hints: c.hints - was.hints, save: p.save };
+      }
+      if (get(cur) !== p) return null; p.save = merge(p.save, r.save, true); p.at = Date.now(); write(); if (!same(p.save, r.save)) send(0); cloud = true; return { coins: r.coins, hints: r.hints, save: p.save };
+    },
     keep(save) { const p = get(cur), s = plain(save); if (!p || same(s, p.save)) return; p.save = s; p.at = Date.now(); write(); push(p); },
   };
 })();
