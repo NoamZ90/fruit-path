@@ -118,9 +118,21 @@
       <label class="set toggle" for="vib"><span>Vibration</span><input type="checkbox" id="vib"><i></i></label>
       <label class="set toggle" for="numOn"><span>Numbers on fruits</span><input type="checkbox" id="numOn"><i></i></label>
       <label class="set toggle" for="lockOn"><span>Fruit lock tool</span><input type="checkbox" id="lockOn"><i></i></label>
+      <label class="set toggle" for="remindOn" id="remindRow" hidden><span>Reminders</span><input type="checkbox" id="remindOn"><i></i></label>
+      <p id="remindNote" role="status" hidden>Notifications are off for Fruit Path. Turn them on in the iPhone’s Settings, then try again.</p>
       <div class="shareRow"><claude-share></claude-share></div>
       <a class="link" href="privacy.html" target="_blank" rel="noopener">Privacy and contact</a>
       <button class="link" id="reset">Erase progress</button>
+    </div>
+  </div>
+
+  <div id="remind" class="overlay" role="dialog" aria-modal="true" aria-labelledby="remindTitle" hidden>
+    <div class="panel">
+      <div id="remindArt" aria-hidden="true"></div>
+      <h2 id="remindTitle">Want reminders?</h2>
+      <p>The fruits can call you back after a few hours away. Only once each time, and never at night. You can turn this off in Settings.</p>
+      <button class="btn big sage" id="remindYes">Yes, remind me</button>
+      <button class="btn grey" id="remindNo">No thanks</button>
     </div>
   </div>
 

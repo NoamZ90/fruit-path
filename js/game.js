@@ -2,6 +2,7 @@
 {
 const $ = id => document.getElementById(id), E = Engine, app = $('app');
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const Remind = self.Reminders;                                                // in the iPhone app only
 const icon = n => `<svg viewBox="0 0 48 48"><use href="#i-${n}"/></svg>`;
 const artIn = (f, skin) => skin ? `img/skins/${skin}/${FRUITS[f].id}.webp` : `img/${FRUITS[f].id}.webp`, art = f => artIn(f, save.skin);   // any fruit of the alphabet, in the look the player wears
 const src = art, nameOf = f => FRUITS[f].name;
@@ -621,7 +622,7 @@ function warp(i) {
   $('gates').querySelectorAll(`[data-port="${i}"] .ring`).forEach((r, k) => { const p = local(r); gsap.fromTo(r, { scale: 1.7 }, { scale: 1, duration: 0.7, delay: k * 0.12, ease: 'elastic.out(1.2,.4)', transformOrigin: '50% 50%', clearProps: 'all' }); setTimeout(() => FX.sparkle(p.x, p.y, 14, PORTS[i][0], 70), k * 120); });
 }
 
-const snapshot = () => history.push(pos.slice());
+const snapshot = () => { history.push(pos.slice()); if (Remind) Remind.played(); };
 /* Tries to put fruit f on cell c. `from` = where the dragged picture is now (app coordinates). */
 function tryPlace(f, c, from) {
   const was = pos[f]; let base = pos.slice(), lost = [];
@@ -918,9 +919,21 @@ async function win() {
 }
 $('continue').onclick = () => {
   Sound.click(); closeOverlay('done');
-  if (L % PER_WORLD === 0) worldFinale(worldOf(L)); else { pendingHop = 0; startLevel(L + 1); }
+  if (L % PER_WORLD === 0) worldFinale(worldOf(L)); else askRemind(() => { pendingHop = 0; startLevel(L + 1); });
 };
-$('toWorld').onclick = () => { Sound.click(); closeOverlay('done'); world = worldOf(L); show('map'); };
+$('toWorld').onclick = () => { Sound.click(); closeOverlay('done'); askRemind(() => { world = worldOf(L); show('map'); }); };
+/* Reminders to come back exist in the iPhone app only, where ios-app/src/remind.js puts self.Reminders; on the web nothing of this shows. The question comes once,
+   after a win, and only a yes brings up the iPhone's own question. */
+function askRemind(go) {
+  if (!Remind || save.unlocked < 5 || !Remind.mayAsk()) return go();
+  $('remindArt').innerHTML = [3, 0, 2].map(f => `<img src="${art(f)}" alt="">`).join(''); openOverlay('remind'); $('remindYes').focus({ preventScroll: true });
+  const end = async yes => { if (!$('remindYes').onclick) return; $('remindYes').onclick = $('remindNo').onclick = null; Sound.click(); try { await (yes ? Remind.set(true) : Remind.no()); } catch (e) { /* the game goes on */ } closeOverlay('remind'); go(); };
+  $('remindYes').onclick = () => end(true); $('remindNo').onclick = () => end(false);
+}
+if (Remind) {
+  $('remindRow').hidden = false;
+  $('remindOn').onchange = async e => { const want = e.target.checked; Sound.click(); $('remindNote').hidden = true; await Remind.set(want).catch(() => {}); e.target.checked = Remind.on(); $('remindNote').hidden = !want || Remind.on(); };
+}
 $('replay').onclick = () => { Sound.click(); closeOverlay('done'); pendingHop = 0; startLevel(L); };
 /* Level 25 of a world: celebrate, then reveal and open the next world. */
 async function worldFinale(w) {
@@ -1126,7 +1139,7 @@ $('unlockStay').onclick = () => { Sound.click(); closeOverlay('unlocked'); };
 
 /* ---------- settings ---------- */
 const SLIDERS = [['volMusic', 'music'], ['volSfx', 'sfx'], ['volVoice', 'voice']];
-function syncSettings() { SLIDERS.forEach(([i, k]) => { $(i).value = save[k] * 100; $(i).style.setProperty('--v', save[k] * 100 + '%'); }); $('mute').checked = save.mute; $('talk').checked = save.talk; $('volVoice').disabled = !save.talk; $('vib').checked = save.vib; $('lockOn').checked = lockOn(); $('numOn').checked = numbersOn(); $('reset').textContent = 'Erase progress'; }
+function syncSettings() { SLIDERS.forEach(([i, k]) => { $(i).value = save[k] * 100; $(i).style.setProperty('--v', save[k] * 100 + '%'); }); $('mute').checked = save.mute; $('talk').checked = save.talk; $('volVoice').disabled = !save.talk; $('vib').checked = save.vib; $('lockOn').checked = lockOn(); $('numOn').checked = numbersOn(); $('reset').textContent = 'Erase progress'; if (Remind) { $('remindOn').checked = Remind.on(); $('remindNote').hidden = true; } }
 SLIDERS.forEach(([i, k]) => { $(i).oninput = e => { save[k] = e.target.value / 100; e.target.style.setProperty('--v', e.target.value + '%'); applySound(); }; $(i).onchange = () => { store(); if (k === 'sfx') Sound.pop(2); if (k === 'voice') Sound.say('good', { delay: 0, must: true }); }; });
 $('talk').onchange = e => { save.talk = e.target.checked; $('volVoice').disabled = !save.talk; store(); applySound(); Sound.click(); if (save.talk) Sound.say('good', { must: true }); else Sound.hush(); };
 $('mute').onchange = e => { save.mute = e.target.checked; store(); applySound(); Sound.click(); };
