@@ -27,16 +27,14 @@ await edit('index.html',
 await edit('js/online.js', [/const on = [^\n]*;\n/, 'const on = true;\n', 'where accounts work']);
 await edit('js/players.js',
   [/    if \(!self\.claude[\s\S]*?this device only \*\/ \}\n/, '', 'storage of another host'],
-  [/needsMail: \(\) => [^\n]*?,(?=\s*\/\/)/, 'needsMail: () => false,', 'asking for an e-mail'],
 );
 await edit('js/game.js',
   [/\/\* A new version is fetched in the background[\s\S]*?setInterval\(swap, 1500, false\);\n\}\n/, '', 'self-update'],
   [/self\.FruitPath = \{[^\n]*\};\n/, '', 'test handle'],
-  [' The e-mail is only for getting back in if you forget your password.', '', 'e-mail note'],
   [/function fetchAhead\(\) \{\n[\s\S]*?\n\}\n/, 'function fetchAhead() {}\n', 'early download'],
 );
-/* Getting back in by e-mail does not exist yet, so the app does not ask for an e-mail at all. Take these lines out once it works. */
-const css = join(www, 'css/game.css'); await writeFile(css, await readFile(css, 'utf8') + '\n#mailRow,#changeMail{display:none!important}\n');
+/* Getting back in by e-mail does not exist yet, so the app offers no e-mail at all. Take these lines out once it works. */
+const css = join(www, 'css/game.css'); await writeFile(css, await readFile(css, 'utf8') + '\n#mailRow,#changeMail,#setMail{display:none!important}\n');
 await build({ entryPoints: [join(here, 'src/native.js')], outfile: join(www, 'js/native.js'), bundle: true, format: 'iife', target: 'safari15', minify: true, legalComments: 'none', define: { GAME_FILES: JSON.stringify(files), PUBLIC_HOME: '"https://noamz90.github.io/fruit-path/"' } });
 
 for (const f of ['index.html', ...(await readdir(join(www, 'js'))).map(f => 'js/' + f)]) {
