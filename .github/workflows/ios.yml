@@ -28,6 +28,7 @@ jobs:
           plutil -p "$A/Info.plist" | grep -E 'Version|Orientation|Device|Encryption|SDK|Minimum|Family' ; ls "$A/public" "$A/public/js"
       - name: Open it in simulators
         run: |
+          sed -i '' 's/\.removeAllDeliveredNotifications/.leaveThemForTheProbe/g' ios/App/App/public/js/native.js
           cp tools/probe.js ios/App/App/public/js/ && sed -i '' 's#</body>#<script src="js/probe.js"></script></body>#' ios/App/App/public/index.html
           H=node_modules/@capacitor/local-notifications/ios/Sources/LocalNotificationsPlugin/LocalNotificationsHandler.swift      # nobody can tap Allow here: for the simulator only, ask for the quiet kind that needs no answer
           sed -i '' 's/options: \[.badge, .alert, .sound\]/options: [.badge, .alert, .sound, .provisional]/' $H && grep -q provisional\] $H
