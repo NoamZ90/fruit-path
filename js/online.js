@@ -3,6 +3,8 @@
 const Online = (() => {
   const URL = 'https://rpavqalhezlftcnnymyl.supabase.co', PUBLIC_KEY = 'sb_publishable_oLhif9yZWIrcLQMnSZ7G9w_DX0eea7k';
   const on = !/(^|\.)(claude\.ai|claudeusercontent\.com|claude\.com)$/.test(location.hostname) && !self.claude && self === top && !/[?&]offline\b/.test(location.search);
+  /* The id Google gives the game (public, it stands in the address of Google's own page). While it is empty nothing about Google shows. Not inside the phone app: Google refuses to open there. */
+  const GOOGLE_ID = '', TRIP = 'fruitpath.trip', google = on && !!GOOGLE_ID && !self.Capacitor;
   const KEY = 'fruitpath.session';
   const kept = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } };   // storage may be blocked
   let ses = kept();
@@ -31,7 +33,27 @@ const Online = (() => {
   }
   async function mine(path, o = {}) { try { return await call(path, { ...o, token: await token() }); } catch (e) { if (e.status !== 401) throw e; return call(path, { ...o, token: await token(true) }); } }
   const row = () => '/rest/v1/players?user_id=eq.' + ses.id, act = (body, token) => call('/functions/v1/account', { body, token });
+  /* To Google's page and back. The phone keeps a secret number and sends only its mark along; what comes back in the address counts only together with that number,
+     and only if this phone really went. The address is wiped at once, so that nothing of it stays in the history. */
+  const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''), rand = () => hex(crypto.getRandomValues(new Uint8Array(32)));
+  const back = (() => {
+    if (!on || !/[#&](id_token|error)=/.test(location.hash) || !/[#&]state=/.test(location.hash)) return null;
+    const got = new URLSearchParams(location.hash.slice(1)); let t = null; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* stays */ }
+    try { t = JSON.parse(localStorage.getItem(TRIP)); localStorage.removeItem(TRIP); } catch (e) { /* storage blocked */ }
+    return t && t.state === got.get('state') && Date.now() - t.at < 900000 ? { ...t, pass: got.get('id_token') || '' } : null;
+  })();
+  async function travel(what, password) {
+    const nonce = rand(), state = rand(), seal = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(nonce)));
+    const ticket = what === 'link' ? (await act({ action: 'link_start', provider: 'google', password, seal }, await token())).ticket : undefined;
+    try { localStorage.setItem(TRIP, JSON.stringify({ what, nonce, state, ticket, id: ses && ses.id, at: Date.now() })); } catch (e) { throw fail('storage'); }
+    location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: GOOGLE_ID, redirect_uri: location.origin + location.pathname.replace(/index\.html$/, ''), response_type: 'id_token', scope: 'openid', prompt: 'select_account', state, nonce: seal }));
+  }
   return {
+    google, back, travel,
+    async enter({ pass, nonce }) { const j = await act({ action: 'login_with', provider: 'google', pass, nonce }); keep(session(j)); const r = await this.pull(); mark(r.name, j.device); return r; },
+    async link({ pass, nonce, ticket }) { await act({ action: 'link', provider: 'google', pass, nonce, ticket }, await token()); },
+    async unlink(password) { await act({ action: 'unlink', provider: 'google', password }, await token()); },
+    linked: async () => (await act({ action: 'linked' }, await token())).linked.includes('google'),
     on, id: () => ses && ses.id,
     async login(name, password) { const j = await act({ action: 'login', name, password, device: marks()[markOf(name)] }); keep(session(j)); mark(name, j.device); return this.pull(); },          // the server counts the tries
     async signup(name, password, fruit, save, email) { return (await act({ action: 'signup', name, password, fruit, save, email })).code; },
