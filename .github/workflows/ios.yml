@@ -29,6 +29,8 @@ jobs:
       - name: Open it in simulators
         run: |
           cp tools/probe.js ios/App/App/public/js/ && sed -i '' 's#</body>#<script src="js/probe.js"></script></body>#' ios/App/App/public/index.html
+          H=node_modules/@capacitor/local-notifications/ios/Sources/LocalNotificationsPlugin/LocalNotificationsHandler.swift      # nobody can tap Allow here: for the simulator only, ask for the quiet kind that needs no answer
+          sed -i '' 's/options: \[.badge, .alert, .sound\]/options: [.badge, .alert, .sound, .provisional]/' $H && grep -q provisional\] $H
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build/sim CODE_SIGN_IDENTITY=- -quiet build
           mkdir -p shots
           for want in 'iPhone 17 Pro Max' 'iPhone 17e|iPhone 16e|iPhone SE'; do
@@ -38,7 +40,7 @@ jobs:
             xcrun simctl install "$id" build/sim/Build/Products/Debug-iphonesimulator/App.app
             for i in 1 2; do
               (xcrun simctl launch --console-pty "$id" com.noamz90.fruitpath > "shots/$n-$i.log" 2>&1 &) ; sleep 25
-              xcrun simctl io "$id" screenshot "shots/$n-$i.png"; xcrun simctl terminate "$id" com.noamz90.fruitpath || true; sleep 2
+              xcrun simctl io "$id" screenshot "shots/$n-$i.png"; xcrun simctl terminate "$id" com.noamz90.fruitpath || true; [ $i = 1 ] && sleep 130 || sleep 2      # a reminder falls due meanwhile
             done
             xcrun simctl shutdown "$id"
           done
