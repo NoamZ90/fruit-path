@@ -368,3 +368,8 @@ button.ribbon{height:50px;font-size:18px;align-content:center;gap:2px}button.rib
 #chestTitle{font:400 26px/1.2 Titan,sans-serif;color:#ffe9a8;min-height:32px}#chestBox{position:relative;width:min(76vw,310px);aspect-ratio:560/660}#chestBox img{position:absolute;bottom:0;transform-origin:50% 100%;filter:drop-shadow(0 10px 8px #1b0f4a77)}#chestBox .wide{left:0;width:100%}#chestBox .shut{left:0;width:93.600%}
 #chestWon{position:absolute;left:-20%;right:-20%;top:2%;display:flex;align-items:center;justify-content:center;gap:10px;font:400 clamp(44px,15vw,62px)/1 Titan,sans-serif;text-shadow:0 4px 0 #1b0f4a80}#chestWon b{font-weight:400}#chestWon svg{width:1.05em;height:1.05em;color:#ffe169}#chestOk{margin-top:28px}
 @media(max-height:620px){#chestBox{width:min(60vw,230px)}#chestOk{margin-top:16px}}@media(prefers-reduced-motion:no-preference){#chest .rays{animation:spin 40s linear infinite}}
+
+/* what a new password needs */
+#passTips{list-style:none;margin:8px 2px 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:5px 10px;font-size:15px;line-height:1.25;font-weight:600;color:#6b5a86}#passTips[hidden]{display:none}#passTips li{display:flex;align-items:center;gap:7px}
+#passTips svg{flex:none;width:20px;height:20px;padding:3px;border-radius:50%;box-sizing:border-box;border:2px solid #b9a5dd;color:#0000;transition:background .2s,border-color .2s}#passTips .ok{color:#2c6e36}#passTips .ok svg{background:#4caf5a;border-color:#4caf5a;color:#fff}#passTips .miss{color:#b3263c}#passTips .miss svg{border-color:#d9415a}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

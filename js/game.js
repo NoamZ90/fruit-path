@@ -1157,6 +1157,11 @@ const hello = () => { Sound.sparkle(); gsap.fromTo('#who', { scale: 0.7 }, { sca
 /* One panel, four faces: signup, login, protect (a player from before passwords) and me (logged in). */
 let face = 'signup', sureDrop = false, checking = false;
 const MIN_PASS = Players.net ? 8 : 6;
+/* What a new password needs. Shown while it is typed, each line with a tick once it is met. Passwords from before this list keep working. */
+const TIPS = [[`${MIN_PASS} characters or more`, p => p.length >= MIN_PASS], ['A capital letter (A to Z)', p => /[A-Z]/.test(p)], ['A number (0 to 9)', p => /\d/.test(p)], ['A symbol, like ! ? . -', p => /[^\p{L}\p{M}\p{N}\s]/u.test(p)]];
+$('passTips').innerHTML = TIPS.map(([t]) => `<li><svg aria-hidden="true"><use href="#i-tick"/></svg>${t}<span class="sr"></span></li>`).join('');
+function drawTips(warn) { const p = $('playerPass').value; [...$('passTips').children].forEach((li, i) => { const ok = TIPS[i][1](p); li.classList.toggle('ok', ok); li.classList.toggle('miss', !!warn && !ok); li.lastChild.textContent = ok ? ', done' : ', missing'; }); return TIPS.every(t => t[1](p)); }
+$('playerPass').addEventListener('input', () => { drawTips(); $('nameNote').textContent = ''; });
 function drawPlayers() {
   const me = Players.cur(), card = $('playerMe');
   if (me) { card.querySelector('img').src = art(me.fruit % 10); card.querySelector('b').textContent = me.name; card.querySelector('span').textContent = progress(me.save); }
@@ -1169,7 +1174,7 @@ function playersView(f) {
   $('playerMe').hidden = f !== 'me'; $('codeCard').hidden = f !== 'code'; $('joinCard').hidden = f !== 'join'; $('codeRow').hidden = f !== 'recover'; $('lostPass').hidden = !(Players.net && f === 'login'); $('passLabel').textContent = f === 'recover' ? 'New password' : 'Password'; $('playerForm').hidden = f === 'me' || f === 'code' || f === 'join'; $('nameRow').hidden = f === 'protect' || f === 'mail' || f === 'drop'; $('mailRow').hidden = !(Players.net && (f === 'signup' || f === 'mail')); $('passRow').hidden = $('passLabel').hidden = f === 'mail' && !Players.hasMail(); $('changeMail').hidden = !Players.net; $('fruitRow').hidden = $('ageRow').hidden = f !== 'signup'; $('mailSkip').hidden = f !== 'mail' && f !== 'drop'; $('otherWay').hidden = f === 'protect' || f === 'mail' || f === 'drop';
   $('playersTitle').textContent = { signup: 'New player', login: 'Welcome back!', protect: 'Set a password', me: 'Your player', recover: 'New password', code: 'Recovery code', join: 'Keep these levels?', mail: 'Your e-mail', drop: 'Delete player?' }[f];
   $('goPlayer').textContent = { signup: 'Create player', login: 'Log in', protect: 'Save password', recover: 'Save and log in', mail: 'Save e-mail', drop: 'Delete forever' }[f] || ''; $('otherWay').textContent = f === 'login' ? 'Create a new player' : f === 'recover' ? 'Back to log in' : 'I already have a player';
-  $('playerPass').value = ''; $('playerPass').placeholder = isNew ? `At least ${MIN_PASS} characters` : ''; $('playerPass').autocomplete = isNew ? 'new-password' : 'current-password'; peek(false);
+  $('playerPass').value = ''; $('playerPass').placeholder = ''; $('passTips').hidden = !isNew; drawTips(); if (isNew) $('playerPass').setAttribute('aria-describedby', 'passTips'); else $('playerPass').removeAttribute('aria-describedby'); $('playerPass').autocomplete = isNew ? 'new-password' : 'current-password'; peek(false);
   $('nameNote').textContent = ''; drawPlayers();
 }
 const peek = on => { $('playerPass').type = on ? 'text' : 'password'; $('showPass').textContent = on ? 'Hide' : 'Show'; $('showPass').setAttribute('aria-pressed', on); };
@@ -1243,7 +1248,7 @@ $('playerForm').onsubmit = async e => {
   if (f === 'signup' && Players.net && mail && badMail()) return no('Type a full e-mail address, like name@example.com.', $('playerMail'));
   if (f === 'recover' && $('playerCode').value.replace(/[^a-z0-9]/gi, '').length !== 16) return no('Type the 16 letters and numbers of your code.', $('playerCode'));
   if (!pass) return no('Type a password.', $('playerPass'));
-  if (f !== 'login' && pass.length < MIN_PASS) return no(`Use at least ${MIN_PASS} characters.`, $('playerPass'));
+  if (f !== 'login' && !drawTips(true)) return no('The password needs everything on the list.', $('playerPass'));
   if (f === 'signup' && pass.toLowerCase() === name.toLowerCase()) return no('The password must differ from the name.', $('playerPass'));
   if (f === 'signup' && !$('ageOk').checked) return no('Players are for ages 13 and up. Please tick the box. You can also play without a player.', $('ageOk'));
   checking = true; $('goPlayer').disabled = true; $('nameNote').textContent = '';
