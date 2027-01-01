@@ -4,7 +4,7 @@ const Online = (() => {
   const URL = 'https://rpavqalhezlftcnnymyl.supabase.co', PUBLIC_KEY = 'sb_publishable_oLhif9yZWIrcLQMnSZ7G9w_DX0eea7k';
   const on = !/(^|\.)(claude\.ai|claudeusercontent\.com|claude\.com)$/.test(location.hostname) && !self.claude && self === top && !/[?&]offline\b/.test(location.search);
   /* The id Google gives the game (public, it stands in the address of Google's own page). While it is empty nothing about Google shows. Not inside the phone app: Google refuses to open there. */
-  const GOOGLE_ID = '', TRIP = 'fruitpath.trip', google = on && !!GOOGLE_ID && !self.Capacitor;
+  const GOOGLE_ID = '714924909957-5c8qms2dv1b650cj3rgrku5411bt3ql0.apps.googleusercontent.com', TRIP = 'fruitpath.trip', google = on && !!GOOGLE_ID && !self.Capacitor;
   const KEY = 'fruitpath.session';
   const kept = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } };   // storage may be blocked
   let ses = kept();
