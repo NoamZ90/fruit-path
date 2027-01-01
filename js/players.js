@@ -96,6 +96,12 @@ const Players = (() => {
       cur = null; write(); return true;
     },
     async email(m, pass) { await Online.email(m, pass); const p = get(cur); if (p) { p.mail = !!m; write(); } },      // '' takes it back
+    google: Online.google, back: Online.back, travel: Online.travel,
+    hasGoogle: () => !!(get(cur) && get(cur).google),
+    async askGoogle() { const p = get(cur); if (!Online.google || !p) return; const g = await Online.linked(); if (p === get(cur) && !!p.google !== g) { p.google = g; write(); } },
+    async link(t) { await Online.link(t); const p = get(cur); if (p) { p.google = true; write(); } },
+    async unlink(pass) { await Online.unlink(pass); const p = get(cur); if (p) { p.google = false; write(); } },
+    async enter(t) { arrive(await Online.enter(t)); const p = get(cur); p.google = true; write(); return p; },
     hasMail: () => !!(get(cur) && get(cur).mail),
     recover: (name, code, pass) => Online.recover(name, code, pass),
     async protect(pass) { const p = get(cur); if (!p) return; p.lock = await lockOf(pass); p.at = Date.now(); write(); push(p, 0); },

@@ -1139,7 +1139,7 @@ $('unlockStay').onclick = () => { Sound.click(); closeOverlay('unlocked'); };
 
 /* ---------- settings ---------- */
 const SLIDERS = [['volMusic', 'music'], ['volSfx', 'sfx'], ['volVoice', 'voice']];
-function syncSettings() { SLIDERS.forEach(([i, k]) => { $(i).value = save[k] * 100; $(i).style.setProperty('--v', save[k] * 100 + '%'); }); $('mute').checked = save.mute; $('talk').checked = save.talk; $('volVoice').disabled = !save.talk; $('vib').checked = save.vib; $('lockOn').checked = lockOn(); $('numOn').checked = numbersOn(); $('reset').textContent = 'Erase progress'; $('setMail').hidden = !(Players.net && Players.cur()); $('setMail').textContent = Players.hasMail() ? 'Change e-mail' : 'Add an e-mail'; if (Remind) { $('remindOn').checked = Remind.on(); $('remindNote').hidden = true; } }
+function syncSettings() { SLIDERS.forEach(([i, k]) => { $(i).value = save[k] * 100; $(i).style.setProperty('--v', save[k] * 100 + '%'); }); $('mute').checked = save.mute; $('talk').checked = save.talk; $('volVoice').disabled = !save.talk; $('vib').checked = save.vib; $('lockOn').checked = lockOn(); $('numOn').checked = numbersOn(); $('reset').textContent = 'Erase progress'; $('setMail').hidden = !(Players.net && Players.cur()); $('setMail').textContent = Players.hasMail() ? 'Change e-mail' : 'Add an e-mail'; drawGoogle(); if (Remind) { $('remindOn').checked = Remind.on(); $('remindNote').hidden = true; } }
 SLIDERS.forEach(([i, k]) => { $(i).oninput = e => { save[k] = e.target.value / 100; e.target.style.setProperty('--v', e.target.value + '%'); applySound(); }; $(i).onchange = () => { store(); if (k === 'sfx') Sound.pop(2); if (k === 'voice') Sound.say('good', { delay: 0, must: true }); }; });
 $('talk').onchange = e => { save.talk = e.target.checked; $('volVoice').disabled = !save.talk; store(); applySound(); Sound.click(); if (save.talk) Sound.say('good', { must: true }); else Sound.hush(); };
 $('mute').onchange = e => { save.mute = e.target.checked; store(); applySound(); Sound.click(); };
@@ -1151,7 +1151,7 @@ $('reset').onclick = e => {
 };
 document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => {
   const a = b.dataset.act; if (drag) return; Sound.click();
-  if (a === 'settings') { syncSettings(); openOverlay('settings'); } else if (a === 'close') closeOverlay('settings'); else if (a === 'closeWorlds') closeOverlay('worlds'); else if (a === 'shop') openShop(); else if (a === 'closeShop') closeShop(); else if (a === 'closePack') closeOverlay('pack'); else if (a === 'closeOdds') closeOverlay('odds'); else if (a === 'closePlayers') { if (face === 'code') $('codeDone').click(); else closeOverlay('players'); }
+  if (a === 'settings') { syncSettings(); openOverlay('settings'); seeGoogle(); } else if (a === 'close') closeOverlay('settings'); else if (a === 'closeWorlds') closeOverlay('worlds'); else if (a === 'shop') openShop(); else if (a === 'closeShop') closeShop(); else if (a === 'closePack') closeOverlay('pack'); else if (a === 'closeOdds') closeOverlay('odds'); else if (a === 'closePlayers') { if (face === 'code') $('codeDone').click(); else closeOverlay('players'); }
   else { if (screen === 'game') { stopHand(); coach(''); } show(a); }
 }));
 ['settings', 'worlds', 'players', 'pack', 'odds'].forEach(o => $(o).addEventListener('click', e => { if (e.target === $(o) && !(o === 'players' && face === 'code')) closeOverlay(o); }));
@@ -1168,7 +1168,7 @@ function drawWho() {
 function pickPlayer(p, stay) { save = Object.assign(fresh(), p.save); refreshAll(); if (!stay) closeOverlay('players'); hello(); }
 const hello = () => { Sound.sparkle(); gsap.fromTo('#who', { scale: 0.7 }, { scale: 1, duration: 0.7, ease: 'elastic.out(1.1,.5)', clearProps: 'transform' }); };
 /* One panel, four faces: signup, login, protect (a player from before passwords) and me (logged in). */
-let face = 'signup', sureDrop = false, checking = false;
+let face = 'signup', sureDrop = false, checking = false, googleNews = '';        // googleNews: news that stays in the panel until it shows something else
 const MIN_PASS = Players.net ? 8 : 6;
 /* What a new password needs. Shown while it is typed, each line with a tick once it is met. Passwords from before this list keep working. */
 const TIPS = [[`${MIN_PASS} characters or more`, p => p.length >= MIN_PASS], ['A capital letter (A to Z)', p => /[A-Z]/.test(p)], ['A number (0 to 9)', p => /\d/.test(p)], ['A symbol, like ! ? . -', p => /[^\p{L}\p{M}\p{N}\s]/u.test(p)]];
@@ -1179,19 +1179,22 @@ function drawPlayers() {
   const me = Players.cur(), card = $('playerMe');
   if (me) { card.querySelector('img').src = art(me.fruit % 10); card.querySelector('b').textContent = me.name; card.querySelector('span').textContent = progress(me.save); }
   $('changeMail').textContent = Players.hasMail() ? 'Change e-mail' : 'Add an e-mail'; $('mailSkip').textContent = face === 'drop' ? 'Keep my player' : Players.hasMail() ? 'Remove my e-mail' : 'Not now';
+  $('googleMe').hidden = !(Players.google && me); $('googleMe').textContent = Players.hasGoogle() ? 'Disconnect Google' : 'Connect Google'; if (face === 'link' || face === 'unlink') $('mailSkip').textContent = 'Not now';
   $('dropMe').textContent = sureDrop ? 'Tap again to delete the player and all progress' : 'Delete this player';
-  $('keptWhere').textContent = ['login', 'recover', 'code', 'join'].includes(face) ? '' : Players.net ? face === 'mail' ? 'Only used to help you get back in if you forget your password. No ads, and other players never see it.' : face === 'drop' ? 'This deletes the player with all levels, stars, coins and collections. It cannot be undone.' : face === 'signup' ? 'Pick a nickname, not your full name.' : Players.cloud() ? 'Saved to your account. Log in from any phone.' : 'No connection right now. Your progress is safe on this phone and will be sent later.' : (Players.cloud() ? 'Saved to your Claude account, so it follows you to other devices.' : 'Saved on this device.') + (face === 'me' ? '' : ' A lost password cannot be recovered yet.');
+  $('keptWhere').textContent = googleNews && face === 'me' ? googleNews : ['login', 'recover', 'code', 'join'].includes(face) ? '' : Players.net ? face === 'link' ? 'Next, Google asks which account to use. The game learns neither your name nor your address, only that it is you.' : face === 'unlink' ? 'You can still log in with your name and password.' : face === 'mail' ? 'Only used to help you get back in if you forget your password. No ads, and other players never see it.' : face === 'drop' ? 'This deletes the player with all levels, stars, coins and collections. It cannot be undone.' : face === 'signup' ? 'Pick a nickname, not your full name.' : Players.cloud() ? 'Saved to your account. Log in from any phone.' : 'No connection right now. Your progress is safe on this phone and will be sent later.' : (Players.cloud() ? 'Saved to your Claude account, so it follows you to other devices.' : 'Saved on this device.') + (face === 'me' ? '' : ' A lost password cannot be recovered yet.');
 }
 function playersView(f) {
-  face = f; sureDrop = false; const isNew = !['login', 'mail', 'drop'].includes(f); $('goPlayer').className = `btn wide ${f === 'drop' ? 'coral' : 'sage'}`;
-  $('playerMe').hidden = f !== 'me'; $('codeCard').hidden = f !== 'code'; $('joinCard').hidden = f !== 'join'; $('codeRow').hidden = f !== 'recover'; $('lostPass').hidden = !(Players.net && f === 'login'); $('passLabel').textContent = f === 'recover' ? 'New password' : 'Password'; $('playerForm').hidden = f === 'me' || f === 'code' || f === 'join'; $('nameRow').hidden = f === 'protect' || f === 'mail' || f === 'drop'; $('mailRow').hidden = !(Players.net && f === 'mail'); $('passRow').hidden = $('passLabel').hidden = f === 'mail' && !Players.hasMail(); $('changeMail').hidden = !Players.net; $('fruitRow').hidden = $('ageRow').hidden = f !== 'signup'; $('mailSkip').hidden = f !== 'mail' && f !== 'drop'; $('otherWay').hidden = f === 'protect' || f === 'mail' || f === 'drop';
-  $('playersTitle').textContent = { signup: 'New player', login: 'Welcome back!', protect: 'Set a password', me: 'Your player', recover: 'New password', code: 'Recovery code', join: 'Keep these levels?', mail: 'E-mail', drop: 'Delete player?' }[f];
-  $('goPlayer').textContent = { signup: 'Create player', login: 'Log in', protect: 'Save password', recover: 'Save and log in', mail: 'Save e-mail', drop: 'Delete forever' }[f] || ''; $('otherWay').textContent = f === 'login' ? 'Create a new player' : f === 'recover' ? 'Back to log in' : 'I already have a player';
+  face = f; sureDrop = false; googleNews = ''; const isNew = !['login', 'mail', 'drop', 'link', 'unlink'].includes(f), asks = ['mail', 'drop', 'link', 'unlink'].includes(f); $('goPlayer').className = `btn wide ${f === 'drop' ? 'coral' : 'sage'}`;
+  $('playerMe').hidden = f !== 'me'; $('codeCard').hidden = f !== 'code'; $('joinCard').hidden = f !== 'join'; $('codeRow').hidden = f !== 'recover'; $('lostPass').hidden = !(Players.net && f === 'login'); $('passLabel').textContent = f === 'recover' ? 'New password' : 'Password'; $('playerForm').hidden = f === 'me' || f === 'code' || f === 'join'; $('nameRow').hidden = f === 'protect' || asks; $('mailRow').hidden = !(Players.net && f === 'mail'); $('passRow').hidden = $('passLabel').hidden = f === 'mail' && !Players.hasMail(); $('changeMail').hidden = !Players.net; $('fruitRow').hidden = $('ageRow').hidden = f !== 'signup'; $('mailSkip').hidden = !asks; $('otherWay').hidden = f === 'protect' || asks; $('googleIn').hidden = !(Players.google && f === 'login');
+  $('playersTitle').textContent = { signup: 'New player', login: 'Welcome back!', protect: 'Set a password', me: 'Your player', recover: 'New password', code: 'Recovery code', join: 'Keep these levels?', mail: 'E-mail', drop: 'Delete player?', link: 'Connect Google', unlink: 'Disconnect Google?' }[f];
+  $('goPlayer').textContent = { signup: 'Create player', login: 'Log in', protect: 'Save password', recover: 'Save and log in', mail: 'Save e-mail', drop: 'Delete forever', link: 'Continue to Google', unlink: 'Disconnect' }[f] || ''; $('otherWay').textContent = f === 'login' ? 'Create a new player' : f === 'recover' ? 'Back to log in' : 'I already have a player';
   $('playerPass').value = ''; $('playerPass').placeholder = ''; $('passTips').hidden = !isNew; drawTips(); if (isNew) $('playerPass').setAttribute('aria-describedby', 'passTips'); else $('playerPass').removeAttribute('aria-describedby'); $('playerPass').autocomplete = isNew ? 'new-password' : 'current-password'; peek(false);
   $('nameNote').textContent = ''; drawPlayers();
 }
 const peek = on => { $('playerPass').type = on ? 'text' : 'password'; $('showPass').textContent = on ? 'Hide' : 'Show'; $('showPass').setAttribute('aria-pressed', on); };
-function openPlayers() { const me = Players.cur(); playersView(me ? me.lock || Players.net ? 'me' : 'protect' : Players.live().length ? 'login' : 'signup'); openOverlay('players'); }
+const seeGoogle = () => Players.askGoogle().then(() => { if (!$('players').hidden) drawPlayers(); if (!$('settings').hidden) drawGoogle(); }, () => {});
+const drawGoogle = () => { $('setGoogle').hidden = !(Players.google && Players.cur()); $('setGoogle').textContent = Players.hasGoogle() ? 'Disconnect Google' : 'Connect Google'; };
+function openPlayers() { const me = Players.cur(); seeGoogle(); playersView(me ? me.lock || Players.net ? 'me' : 'protect' : Players.live().length ? 'login' : 'signup'); openOverlay('players'); }
 function guest() { save = Object.assign(fresh(), guestSave(), { music: save.music, sfx: save.sfx, voice: save.voice, talk: save.talk, mute: save.mute, vib: save.vib }); store(); refreshAll(); }
 /* After a login: levels played on this phone without a player can be added to the player, so that they are never lost. */
 function welcome(p) {
@@ -1200,13 +1203,27 @@ function welcome(p) {
   $('joinText').textContent = `${progress(g)} were played on this phone without a player. Add them to ${p.name}?`; $('joinYes').textContent = `Add to ${p.name}`; playersView('join');
 }
 $('mailSkip').onclick = async () => {
-  Sound.click(); if (face === 'drop') return playersView('me'); if (!Players.hasMail()) return closeOverlay('players'); if (checking) return; if (!$('playerPass').value) { $('nameNote').textContent = 'Type your password first.'; return $('playerPass').focus(); } checking = true;
+  Sound.click(); if (['drop', 'link', 'unlink'].includes(face)) return playersView('me'); if (!Players.hasMail()) return closeOverlay('players'); if (checking) return; if (!$('playerPass').value) { $('nameNote').textContent = 'Type your password first.'; return $('playerPass').focus(); } checking = true;
   try { await Players.email('', $('playerPass').value); playersView('me'); } catch (x) { $('nameNote').textContent = x.code === 'wrong_password' ? 'Wrong password.' : x.status === 429 ? 'Too many tries. Wait a while and try again.' : x.code === 'offline' ? 'No connection. Check your internet and try again.' : 'Something went wrong. Try again in a minute.'; } finally { checking = false; }
 };
 const editMail = () => { Sound.click(); $('playerMail').value = ''; playersView('mail'); };
 $('changeMail').onclick = editMail;
 /* Nobody is asked for an e-mail any more: whoever wants to add one does it in Settings or in the player panel. */
 $('setMail').onclick = () => { closeOverlay('settings'); editMail(); openOverlay('players'); };
+/* A Google account as a second way in. The player stays the same one; it only gets another key. */
+const trouble = x => ({ wrong_password: 'Wrong password.', offline: 'No connection. Check your internet and try again.', other_player: 'This Google account already opens another player.', other_account: 'This player has another Google account. Disconnect it first.', not_linked: 'No player is connected to this Google account yet. Log in with your password, then connect it in Settings.', storage: 'This browser does not let the game remember where you were. Log in with your password.' })[x.code] || (x.status === 429 ? 'Too many tries. Wait a while and try again.' : 'That did not work. Please try again.');
+const askLink = () => { Sound.click(); playersView(Players.hasGoogle() ? 'unlink' : 'link'); };
+$('googleMe').onclick = askLink; $('setGoogle').onclick = () => { closeOverlay('settings'); askLink(); openOverlay('players'); };
+$('googleIn').onclick = async () => { if (checking) return; Sound.click(); checking = true; try { await Players.travel('login'); } catch (x) { $('nameNote').textContent = trouble(x); } finally { checking = false; } };
+async function fromGoogle(t) {
+  const tell = (f, msg) => { playersView(f); if (f === 'me') { googleNews = msg; drawPlayers(); } else $('nameNote').textContent = msg; if ($('players').hidden) openOverlay('players'); };
+  checking = true; try {
+    if (t.what === 'login') { if (!t.pass) return tell(Players.cur() ? 'me' : 'login', 'Google did not log you in. Try again, or use your password.'); const p = await Players.enter(t); if ($('players').hidden) openOverlay('players'); return welcome(p); }
+    if (!Players.cur() || Players.cur().id !== t.id) return tell(Players.cur() ? 'me' : 'login', 'Nothing was connected, because you are not logged in as that player any more.');
+    if (!t.pass) return tell('me', 'Nothing was connected.');
+    await Players.link(t); tell('me', 'Google is connected. From now on it opens this player on any phone.'); hello();
+  } catch (x) { tell(Players.cur() ? 'me' : 'login', trouble(x)); } finally { checking = false; }
+}
 $('joinYes').onclick = () => {
   const g = guestSave(), all = { ...save.stars }; if (g) { for (const l in g.stars) all[l] = Math.max(all[l] || 0, g.stars[l]); save = Purse.join({ ...save, stars: all, unlocked: Math.max(save.unlocked, g.unlocked) }, save, g); store(); guestTaken(); }
   refreshAll(); closeOverlay('players'); hello();
@@ -1241,6 +1258,12 @@ $('playerForm').onsubmit = async e => {
     catch (x) { no(x.code === 'wrong_password' ? 'Wrong password. Forgot it? Log out and use your recovery code.' : x.status === 429 ? 'Too many tries. Wait a while and try again.' : x.code === 'offline' ? 'No connection. Check your internet and try again.' : 'Something went wrong. Try again in a minute.', $('playerPass')); }
     finally { checking = false; $('goPlayer').disabled = false; }
     if (gone) { document.activeElement.blur(); guest(); playersView(Players.live().length ? 'login' : 'signup'); } return;
+  }
+  if (f === 'link' || f === 'unlink') {
+    if (!pass) return no('Type your password first.', $('playerPass'));
+    checking = true; $('goPlayer').disabled = true; $('nameNote').textContent = '';
+    try { if (f === 'link') { store(); await Players.travel('link', pass); } else { await Players.unlink(pass); playersView('me'); } }
+    catch (x) { no(trouble(x), $('playerPass')); } finally { checking = false; $('goPlayer').disabled = false; } return;
   }
   if (f === 'mail') {
     if (badMail()) return no('Type a full e-mail address, like name@example.com.', $('playerMail'));
@@ -1278,7 +1301,7 @@ Players.on(m => {                                                              /
   save = Purse.join(Object.assign(fresh(), m)); reskin(); drawCoins(); if (!$('shop').hidden) drawShop();
   applySound(); showHints(); if (screen === 'map') buildMap(); else if (screen === 'menu') { world = lastWorld(); setMood(world); }
 }, () => { drawWho(); if ($('players').hidden || checking || face === 'code') return; if (face === 'signup' && !$('playerName').value && !$('playerPass').value && !$('playerForm').contains(document.activeElement) && Players.live().length) playersView('login'); else drawPlayers(); });
-drawWho(); Players.connect(); const needs = () => !Players.cur() || !(Players.cur().lock || Players.net); if (needs()) setTimeout(() => { if (needs() && screen === 'menu' && $('players').hidden && $('settings').hidden) openPlayers(); }, 1100);
+drawWho(); Players.connect(); if (Players.back) fromGoogle(Players.back); const needs = () => !Players.cur() || !(Players.cur().lock || Players.net); if (needs()) setTimeout(() => { if (needs() && !checking && screen === 'menu' && $('players').hidden && $('settings').hidden) openPlayers(); }, 1100);
 
 /* ---------- start ---------- */
 applySound(); syncSettings(); setMood(world); showHints(); store(); setTimeout(warmUp, 2200);
