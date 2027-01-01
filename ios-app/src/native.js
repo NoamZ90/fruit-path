@@ -28,7 +28,8 @@ addEventListener('pagehide', () => store.flush());
 const start = () => Promise.all(GAME_FILES.map(src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.async = false; s.onload = ok; s.onerror = no; document.body.append(s); })));
 (async () => {
   quiet(StatusBar.setStyle({ style: Style.Dark }));
-  try { await store.wake(); takeOver(store); } catch (e) { console.warn('storage falls back to the web page', e && e.message); }
+  try { await store.wake(); } catch (e) { console.warn('the copy could not be read', e && e.message); }
+  takeOver(store);                                                           // always: the login goes to the Keychain even when the copy of the progress cannot be read
   quiet(reminders.wake());
   try { await start(); } finally { requestAnimationFrame(() => setTimeout(() => quiet(SplashScreen.hide({ fadeOutDuration: 250 })), 60)); }
 })();

@@ -6,26 +6,26 @@ export const TEXTS = ['🍎 Your fruits are waiting for you to show them the way
 
 /* When to call: six hours after `last`; not before `soonest`; and what falls between 22:00 and 10:00 waits for 10:00. All on the phone's own clock. */
 export function due(last, soonest = 0) {
-  const t = new Date(Math.max(last + AFTER, soonest)), h = t.getHours(), night = h >= NIGHT || h < MORNING;
-  if (night) { if (h >= NIGHT) t.setDate(t.getDate() + 1); t.setHours(MORNING, 0, 0, 0); } else if (t.getSeconds() || t.getMilliseconds()) t.setMinutes(t.getMinutes() + 1, 0, 0);
+  const t = new Date(Math.max(last + AFTER, soonest)); if (t.getSeconds() || t.getMilliseconds()) t.setTime(Math.ceil(t.getTime() / 60e3) * 60e3);      // whole minutes first: 21:59 and a bit is 22:00
+  const h = t.getHours(), night = h >= NIGHT || h < MORNING; if (night) { if (h >= NIGHT) t.setDate(t.getDate() + 1); t.setHours(MORNING, 0, 0, 0); }
   return { t, morning: night };
 }
 const wall = t => ({ year: t.getFullYear(), month: t.getMonth() + 1, day: t.getDate(), hour: t.getHours(), minute: t.getMinutes() }), moment = w => new Date(w.year, w.month - 1, w.day, w.hour, w.minute).getTime();
 
 export function makeReminders({ plugin, box = localStorage, now = () => Date.now() }) {
-  /* asked: the question was put once. on: the player wants them. last: the last move. sent: the `last` for which one was shown already. at: the one that is waiting. */
-  let s = { asked: false, on: false, last: 0, sent: 0, at: null, turn: 0 }, may = 'unknown', played = false, planned = 0, line = Promise.resolve();
+  /* asked: the question was put once. on: the player wants them. last: the last move. sent: the `last` for which one was shown already. at: the one that is waiting, and `of` the move that it is about. */
+  let s = { asked: false, on: false, last: 0, sent: 0, at: null, of: 0, turn: 0 }, may = 'unknown', played = false, planned = 0, line = Promise.resolve();
   const keep = () => { try { box.setItem(KEY, JSON.stringify(s)); } catch (e) { /* storage blocked */ } };
   const queue = job => (line = line.then(job).catch(e => console.warn('reminders', e && e.message)));      // one after the other, and a failure never reaches the game
   const look = async () => { may = (await plugin.checkPermissions()).display; }, clear = () => plugin.cancel({ notifications: [{ id: ID }] });
-  const passed = () => { if (s.at && now() >= moment(s.at)) { s.sent = s.last; s.at = null; s.turn = (s.turn + 1) % 300; keep(); } };
+  const passed = () => { if (s.at && now() >= moment(s.at)) { s.sent = s.of || s.last; s.at = null; s.turn = (s.turn + 1) % 300; keep(); } };
   const on = () => s.on && may === 'granted';
   /* The time is given as a date on the wall, not as a moment: after a flight or a change of the clock 20:00 is still 20:00, and never the middle of the night. */
   async function plan(away) {
     passed(); if (!on() || !s.last || s.sent === s.last) return;
     if (s.last > now()) s.last = now();                                      // the clock was set back
-    const { t, morning } = due(s.last, away && !played ? now() + 3600e3 : 0), i = morning ? 0 : 1 + s.turn % (TEXTS.length - 1);      // who came back and only looked is left alone for an hour at least
-    await plugin.schedule({ notifications: [{ id: ID, title: 'Fruit Path', body: TEXTS[i], schedule: { on: wall(t) } }] }); s.at = wall(t); planned = now(); keep();
+    const of = s.last, { t, morning } = due(of, away && !played ? now() + 3600e3 : 0), i = morning ? 0 : 1 + s.turn % (TEXTS.length - 1);      // who came back and only looked is left alone for an hour at least
+    await plugin.schedule({ notifications: [{ id: ID, title: 'Fruit Path', body: TEXTS[i], schedule: { on: wall(t) } }] }); s.at = wall(t); s.of = of; planned = now(); keep();
   }
   return {
     /* the app was opened, or came back to the front: the player is here, so nothing waits any more */
