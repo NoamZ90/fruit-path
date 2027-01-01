@@ -380,3 +380,4 @@ button.ribbon{height:50px;font-size:18px;align-content:center;gap:2px}button.rib
 @media(prefers-reduced-motion:no-preference){#remindArt img{animation:callme 1.800s ease-in-out infinite}#remindArt img:nth-child(1){animation-delay:-.600s}#remindArt img:nth-child(3){animation-delay:-1.200s}}@keyframes callme{0%,60%,100%{transform:none}75%{transform:translateY(-9px) rotate(-7deg)}88%{transform:rotate(5deg)}}
 .btn.google{white-space:nowrap;font-size:clamp(15px,4.9vw,19px);--a:#fff;--b:#f4f1f8;--c:#c9bfd9;--i:#3a3146;margin-top:12px}
 #googleMe,#setGoogle,#changeMail,#setMail{display:block;margin-inline:auto}#googleMe[hidden],#setGoogle[hidden],#changeMail[hidden],#setMail[hidden]{display:none}
+#googleIn img{width:22px;height:22px;flex:none}
