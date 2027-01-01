@@ -1,0 +1,27 @@
+{
+  "name": "fruit-path-ios",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "sync": "npm run build && cap sync ios",
+    "open": "cap open ios",
+    "test": "node tools/remind.test.mjs"
+  },
+  "dependencies": {
+    "@aparajita/capacitor-secure-storage": "8.0.1",
+    "@capacitor/browser": "8.0.6",
+    "@capacitor/core": "8.7.2",
+    "@capacitor/haptics": "8.0.3",
+    "@capacitor/ios": "8.7.2",
+    "@capacitor/local-notifications": "8.3.2",
+    "@capacitor/preferences": "8.0.2",
+    "@capacitor/splash-screen": "8.0.3",
+    "@capacitor/status-bar": "8.0.6"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.7.2",
+    "esbuild": "0.28.2"
+  }
+}

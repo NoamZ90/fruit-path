@@ -1,0 +1,13 @@
+reviews:
+  profile: chill
+  auto_review:
+    enabled: true
+    base_branches: ["^review-base$"]
+  path_instructions:
+    - path: "js/**"
+      instructions: |
+        A puzzle game in plain JavaScript without a build step, used mostly on phones (iOS Safari first). Look for real bugs: lost or overwritten progress, races between devices, login and session handling, timers and animations that outlive their screen, memory growth, offline behaviour, accessibility. The short dense style is intended; please do not comment on formatting, naming or line length. The server checks every save, purchase and login again; the key in js/online.js is a publishable one and meant to be public.
+    - path: "js/levels.js"
+      instructions: Generated level data, verified by tools/check_levels.js.
+    - path: "ios-app/**"
+      instructions: The Capacitor shell for the iPhone app. Look for App Store problems, notification handling and storage.
