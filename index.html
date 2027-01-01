@@ -121,6 +121,7 @@
       <label class="set toggle" for="remindOn" id="remindRow" hidden><span>Reminders</span><input type="checkbox" id="remindOn"><i></i></label>
       <p id="remindNote" role="status" hidden>Notifications are off for Fruit Path. Turn them on in the iPhone’s Settings, then try again.</p>
       <div class="shareRow"><claude-share></claude-share></div>
+      <button class="link" id="setMail" hidden>Add an e-mail</button>
       <a class="link" href="privacy.html" target="_blank" rel="noopener">Privacy and contact</a>
       <button class="link" id="reset">Erase progress</button>
     </div>
@@ -204,7 +205,7 @@
       <form id="playerForm">
         <div id="nameRow"><label for="playerName">Name</label>
         <input id="playerName" name="username" type="text" maxlength="14" dir="auto" autocomplete="username" autocapitalize="none" spellcheck="false" enterkeyhint="next"></div>
-        <div id="mailRow"><label for="playerMail">E-mail <small>(optional)</small></label>
+        <div id="mailRow"><label for="playerMail">E-mail</label>
         <input id="playerMail" name="email" type="email" inputmode="email" maxlength="254" dir="ltr" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="name@example.com"></div>
         <div id="codeRow"><label for="playerCode">Recovery code</label>
         <input id="playerCode" type="text" maxlength="24" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX"></div>
