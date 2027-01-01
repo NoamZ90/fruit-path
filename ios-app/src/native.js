@@ -5,7 +5,9 @@ import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { Browser } from '@capacitor/browser';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { StatusBar, Style } from '@capacitor/status-bar';
+import { LocalNotifications } from '@capacitor/local-notifications';
 import { makeStore, takeOver } from './store.js';
+import { makeReminders } from './remind.js';
 
 const quiet = p => p && p.catch && p.catch(() => {});
 const vault = { get: (k, d) => SecureStorage.get(k, d), remove: k => SecureStorage.remove(k), set: (k, v) => SecureStorage.set(k, v, false, false, KeychainAccess.whenUnlockedThisDeviceOnly) };
@@ -19,12 +21,14 @@ addEventListener('click', e => {
   const a = e.target.closest && e.target.closest('a[target=_blank]'); if (!a) return;
   e.preventDefault(); quiet(Browser.open({ url: new URL(a.getAttribute('href'), PUBLIC_HOME).href, presentationStyle: 'popover' }));
 }, true);
-document.addEventListener('visibilitychange', () => { if (document.hidden) store.flush(); });
+const reminders = self.Reminders = makeReminders({ plugin: LocalNotifications });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { reminders.away(); store.flush(); } else reminders.here(); });
 addEventListener('pagehide', () => store.flush());
 
 const start = () => Promise.all(GAME_FILES.map(src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.async = false; s.onload = ok; s.onerror = no; document.body.append(s); })));
 (async () => {
   quiet(StatusBar.setStyle({ style: Style.Dark }));
   try { await store.wake(); takeOver(store); } catch (e) { console.warn('storage falls back to the web page', e && e.message); }
+  quiet(reminders.wake());
   try { await start(); } finally { requestAnimationFrame(() => setTimeout(() => quiet(SplashScreen.hide({ fadeOutDuration: 250 })), 60)); }
 })();

@@ -6,6 +6,7 @@
   "loggingBehavior": "debug",
   "ios": { "contentInset": "never", "scrollEnabled": false, "allowsLinkPreview": false, "webContentsDebuggingEnabled": false, "preferredContentMode": "mobile" },
   "plugins": {
-    "SplashScreen": { "launchAutoHide": false, "backgroundColor": "#2fa9ea", "showSpinner": false }
+    "SplashScreen": { "launchAutoHide": false, "backgroundColor": "#2fa9ea", "showSpinner": false },
+    "LocalNotifications": { "presentationOptions": [] }
   }
 }
