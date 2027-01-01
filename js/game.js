@@ -896,7 +896,8 @@ async function win() {
     await wait(step);
   }
   await wait(slow ? 1.1 * slow : 0.2); if (!busy || L !== level || screen !== 'game') return;
-  Sound.win(); FX.confetti(level % PER_WORLD ? 80 : 140); buzz([20, 50, 20, 50, 40]);
+  Sound.win(); Sound.say('done' + earned, { delay: 0.5, must: true });       // right away, so that a quick tap on Next level never skips him
+  FX.confetti(level % PER_WORLD ? 80 : 140); buzz([20, 50, 20, 50, 40]);
   $('winTitle').textContent = SUPER_HARD.includes(level) ? 'Super hard? Done!' : ['', 'Path complete!', 'Lovely path!', 'Perfect path!'][earned];
   $('winText').textContent = earned === 3 ? `Level ${level} finished with all three stars.` : earned === 2 ? 'Fewer wrong turns will earn the third star.' : 'You made it through. Replay any time for more stars.';
   $('winCoins').className = gain ? 'gain' : 'none'; $('winCoins').innerHTML = gain ? `${icon('coin')}<b>+${gain}</b>` : best === 3 ? 'All 300 coins of this level are yours already.' : `Beat your best of ${best} ${best === 1 ? 'star' : 'stars'} for more coins.`; $('winCoins').style.visibility = gain ? 'hidden' : '';
@@ -915,7 +916,6 @@ async function win() {
     for (let i = 0; i < gain / COINS_PER_STAR; i++) setTimeout(() => Sound.coin(i), i * 130); gsap.to(o, { v: gain, duration: 0.55, ease: 'power1.out', onUpdate() { n.textContent = '+' + Math.round(o.v); } }); const p = local(w.firstChild); FX.sparkle(p.x, p.y, 12, '#ffe169', 80);
   }
   if (earned === 3) Sound.sparkle();
-  if (!$('done').hidden) Sound.say('done' + earned, { delay: earned === 3 ? 0.55 : 0.3, must: true });
 }
 $('continue').onclick = () => {
   Sound.click(); closeOverlay('done');

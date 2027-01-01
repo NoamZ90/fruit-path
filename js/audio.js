@@ -72,7 +72,7 @@ const Sound = (() => {
     voice.gain.setTargetAtTime(vol.mute || !vol.talk ? 0 : vol.voice, t, 0.02);
   }
   /* ---- announcer: one recorded line at a time, never the same one twice in a row ---- */
-  let voiceLoading = false, lastAt = -99, recent = [], queued = 0;
+  let voiceLoading = false, lastAt = -99, recent = [], queued = 0, turn = '';
   const said = [];
   function loadVoice() {
     if (voiceLoading || typeof VOICE === 'undefined' || !VOICE.file) return; voiceLoading = true;
@@ -80,10 +80,11 @@ const Sound = (() => {
   }
   /* Speaks a line of the group. In play, a line is skipped when another was just heard; `must` lines wait for their turn. */
   function say(group, { delay = 0.25, must = false } = {}) {
-    clearTimeout(queued);
+    clearTimeout(queued); if (!lines && ctx) loadVoice();                          // the first try may have met a bad connection
     if (!lines || !ctx || ctx.state !== 'running' || vol.mute || !vol.talk || vol.voice <= 0) return false;
     const now = ctx.currentTime, left = speaking ? speaking.end - now : 0;
     if (!must && (left > 0 || now - lastAt < 6)) return false;
+    turn = group;
     if (left > 0) { queued = setTimeout(() => say(group, { delay: 0.1, must }), left * 1000 + 120); return true; }
     const all = VOICE.groups[group], fresh = all.filter(i => !recent.includes(i)), from = fresh.length ? fresh : all.filter(i => i !== recent[0] || all.length === 1);
     const i = from[Math.floor(Math.random() * from.length)], [at, len] = VOICE.lines[i], t = now + delay, s = ctx.createBufferSource(), me = speaking = { s, end: t + len + 0.1 };
@@ -92,7 +93,8 @@ const Sound = (() => {
     s.onended = () => { if (speaking === me) speaking = null; };
     return true;
   }
-  function hush() { clearTimeout(queued); if (!speaking) return; try { speaking.s.stop(); } catch (e) { /* not started */ } speaking = null; const t = ctx.currentTime; duck.gain.cancelScheduledValues(t); duck.gain.setTargetAtTime(1, t, 0.1); }
+  /* Another level opens: he falls silent, except when he is praising the level that was just finished. That line is always heard to its end. */
+  function hush() { if (/^done/.test(turn)) return; clearTimeout(queued); if (!speaking) return; try { speaking.s.stop(); } catch (e) { /* not started */ } speaking = null; const t = ctx.currentTime; duck.gain.cancelScheduledValues(t); duck.gain.setTargetAtTime(1, t, 0.1); }
   const set = v => { Object.assign(vol, v); apply(); };
   const ready = () => ctx && ctx.state === 'running' && !vol.mute && vol.sfx > 0;
 
