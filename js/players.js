@@ -41,18 +41,22 @@ const Players = (() => {
   function send(ms = 1200) { mark(true); clearTimeout(sendT); sendT = setTimeout(upload, ms); }
   async function upload(last) {
     clearTimeout(sendT); if (sending && !last) return sending.finally(() => { if (dirty) send(300); }); const p = get(cur); if (!p || !dirty) return;
-    const s = p.save; sending = Online.push(s, last === true).then(() => { cloud = true; if (get(cur) === p && p.save === s) mark(false); else if (get(cur) === p) send(300); }, e => { cloud = false; if (e.code === 'logged_out') ended(); else { clearTimeout(sendT); sendT = setTimeout(upload, 20000); } }).finally(() => { sending = null; onList(); });
+    const s = p.save; sending = Online.push(s, last === true).then(() => { cloud = true; if (get(cur) === p && p.save === s) mark(false); else if (get(cur) === p) send(300); }, e => { if (get(cur) !== p) return; if (e.code === 'switched') return send(300); cloud = false; if (e.code === 'logged_out') ended(); else { clearTimeout(sendT); sendT = setTimeout(upload, 20000); } }).finally(() => { sending = null; onList(); });
     return sending;
   }
-  let lapsed = '';
+  let lapsed = '', edits = 0;                                                  // edits: counts what was played here, to tell whether an answer is older than that
   function ended() { lapsed = (get(cur) || {}).name || ''; cur = null; write(); onMerge(null); }   // the login is no longer valid; the copy stays until the next login
-  function arrive(r) {                                                         // a player as the server has it, joined with this device's copy
+  function arrive(r, played) {                                                         // a player as the server has it, joined with this device's copy
     let p = list.find(x => x.id === r.id); const s = { stars: {}, unlocked: 1, hints: 3, ...r.save };
-    if (!p) { p = { id: r.id, save: s, at: 0, dirty: false }; list.push(p); } const before = p.save, m = p.dirty ? merge(before, s, false) : s;
+    if (!p) { p = { id: r.id, save: s, at: 0, dirty: false }; list.push(p); } const before = p.save, m = p.dirty || played ? merge(before, s, false) : s;
     Object.assign(p, { name: r.name, fruit: r.fruit, save: m, at: Date.now(), mail: r.mail_ok }); cur = p.id; dirty = !!p.dirty; write(); cloud = true;
     if (!same(m, s)) send(0); else mark(false); return !same(m, before);
   }
-  async function sync() { if (!cur) return; try { if (arrive(await Online.pull())) onMerge(get(cur).save); onList(); } catch (e) { cloud = false; if (e.code === 'logged_out') ended(); onList(); } }
+  async function sync() {
+    if (!cur) return; const who = cur, was = edits, open = dirty || !!sending;                     // something of ours may still be on its way: then the answer may be older
+    try { const r = await Online.pull(); if (cur !== who) return; if (arrive(r, open || edits !== was)) onMerge(get(cur).save); onList(); }
+    catch (e) { if (cur !== who || e.code === 'switched') return; cloud = false; if (e.code === 'logged_out') ended(); onList(); }
+  }
   const flush = () => net ? dirty && upload(true) : Object.values(jobs).forEach(j => { if (j.t) { clearTimeout(j.t); push(j.p, 0); } });
   function take(snap) {
     if (snap.metadata && snap.metadata.fromCache) return;                      // may be old: wait for the real answer
@@ -120,11 +124,11 @@ const Players = (() => {
       const p = get(cur); if (!net || !p) throw Object.assign(new Error('logged_out'), { code: 'logged_out' });
       const lost = () => Object.assign(new Error('offline'), { code: 'offline' }), was = Purse.box(p.save); await upload(); if (get(cur) !== p) return null; if (dirty) await upload(); if (dirty) throw lost();
       let r; try { r = await Online.chest(buy); } catch (e) {
-        if (e.code !== 'offline') { if (e.code === 'logged_out') ended(); else sync(); throw e; }
+        if (get(cur) !== p) return null; if (e.code !== 'offline') { if (e.code === 'logged_out') ended(); else sync(); throw e; }
         await sync(); if (get(cur) !== p) return null; const c = Purse.box(p.save); if (c.k !== was.k + 1) throw e; return { coins: c.won - was.won, hints: c.hints - was.hints, save: p.save };
       }
-      if (get(cur) !== p) return null; p.save = merge(p.save, r.save, true); p.at = Date.now(); write(); if (!same(p.save, r.save)) send(0); cloud = true; return { coins: r.coins, hints: r.hints, save: p.save };
+      if (get(cur) !== p) return null; edits++; p.save = merge(p.save, r.save, true); p.at = Date.now(); write(); if (!same(p.save, r.save)) send(0); cloud = true; return { coins: r.coins, hints: r.hints, save: p.save };
     },
-    keep(save) { const p = get(cur), s = plain(save); if (!p || same(s, p.save)) return; p.save = s; p.at = Date.now(); write(); push(p); },
+    keep(save) { const p = get(cur), s = plain(save); if (!p || same(s, p.save)) return; edits++; p.save = s; p.at = Date.now(); write(); push(p); },
   };
 })();

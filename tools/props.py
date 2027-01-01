@@ -1,5 +1,7 @@
-"""Draws the small extras of the Summer and Halloween collections (vector shapes) to props/*.png. Run once, or after changing a shape."""
+"""Draws the small extras of the Summer and Halloween collections (vector shapes) to tools/props/*.png. Run once, or after changing a shape."""
+import pathlib
 from playwright.sync_api import sync_playwright
+HERE = pathlib.Path(__file__).resolve().parent
 O='#4a1d1f'
 def glasses(frame,edge,l1,l2,kind):
     if kind=='way': L='M26 40Q28 26 46 26H110Q126 28 124 46L118 84Q112 108 84 108H70Q42 108 34 84Z'
@@ -31,4 +33,4 @@ P={'g0':glasses('#ff4f6d','#5e1328','#2b2f6b','#a04fd0','way'),'g1':glasses('#ff
 with sync_playwright() as p:
     g=p.chromium.launch(executable_path='/usr/bin/google-chrome').new_page()
     for k,(w,h,s) in P.items():
-        g.set_viewport_size({'width':w,'height':h});g.set_content(f'<body style="margin:0"><svg width="{w}" height="{h}" viewBox="0 0 {w} {h}">{s}</svg>');g.screenshot(path=f'props/{k}.png',omit_background=True)
+        g.set_viewport_size({'width':w,'height':h});g.set_content(f'<body style="margin:0"><svg width="{w}" height="{h}" viewBox="0 0 {w} {h}">{s}</svg>');g.screenshot(path=f'{HERE}/props/{k}.png',omit_background=True)

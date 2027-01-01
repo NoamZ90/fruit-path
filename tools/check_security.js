@@ -9,8 +9,8 @@ function phone({ clock = 0, store = {}, reply } = {}) {
   const box = new Map(Object.entries(store)), sent = [];
   class Clock extends Date { constructor(...a) { a.length ? super(...a) : super(Date.now() + clock); } static now() { return Date.now() + clock; } }
   const C = { Date: Clock, crypto: globalThis.crypto, TextEncoder, URL, AbortController, console, clearTimeout, JSON, Math, Map, Set, setTimeout: (f, ms) => { const t = setTimeout(f, Math.min(ms, 20)); t.unref(); return t; }, localStorage: { getItem: k => box.get(k) ?? null, setItem: (k, v) => box.set(k, String(v)), removeItem: k => box.delete(k) },
-    location: { hostname: 'noamz90.github.io', search: '', protocol: 'https:' }, document: { hidden: false }, addEventListener() {}, fetch: async (url, o = {}) => { sent.push({ url: String(url), ...o }); const [status, body] = reply(String(url), o); return { ok: status < 300, status, text: async () => body === undefined ? '' : JSON.stringify(body) }; } };
-  C.self = C; C.top = C; C.globalThis = C; vm.createContext(C); vm.runInContext(['js/levels.js', 'js/purse.js', 'js/online.js', 'js/players.js'].map(read).join('\n') + '\n;self.X = { Purse, SKINS, Online, Players, LEVELS };', C); return { ...C.X, box, sent };
+    location: { hostname: 'noamz90.github.io', search: '', protocol: 'https:' }, document: { hidden: false }, addEventListener() {}, fetch: async (url, o = {}) => { sent.push({ url: String(url), ...o }); const [status, body] = await reply(String(url), o); return { ok: status < 300, status, text: async () => body === undefined ? '' : JSON.stringify(body) }; } };
+  C.self = C; C.top = C; C.globalThis = C; vm.createContext(C); vm.runInContext(['js/levels.js', 'js/purse.js', 'js/online.js', 'js/players.js'].map(read).join('\n') + '\n;self.X = { Purse, SKINS, Online, Players, LEVELS };', C); return { ...C.X, box, sent, expire: (on = true) => { clock = on ? 3.7e6 : 0; } };
 }
 const good = (save = { stars: { 1: 3 }, unlocked: 2, hints: 3 }) => (url, o) => url.includes('/functions/') ? [200, JSON.parse(o.body).action === 'signup' ? { code: 'AAAA' } : { device: 'd'.repeat(64), access_token: 'TOKEN-A', refresh_token: 'TOKEN-R', expires_in: 3600, user: { id: 'u1' } }] : o.method === 'GET' ? [200, [{ name: 'Zohar', fruit: 1, save, mail_ok: false }]] : [204];
 const plain = o => JSON.parse(JSON.stringify(o));
@@ -54,4 +54,20 @@ test('moving the phone\'s clock gives nothing: no level, star, coin or hint', as
   const see = async clock => { const g = phone({ clock, reply: good() }); await g.Players.login('Zohar', PASS); await g.Players.connect(); const s = g.Players.cur().save; return plain({ s, coins: g.Purse.coins(s), hint: g.Purse.buyHint(s) }); }, now = await see(0), day = 864e5;
   for (const c of [day, 40 * day, 5000 * day, -day, -5000 * day]) assert.deepEqual(await see(c), now);
 });
+/* Anna's slow answers arrive after she logged out and Ben logged in on the same phone */
+const two = held => { const row = { A: { name: 'Anna', fruit: 0, save: { stars: { 1: 3 }, unlocked: 40, hints: 9 }, mail_ok: false }, B: { name: 'Ben', fruit: 1, save: { stars: { 1: 1 }, unlocked: 2, hints: 3 }, mail_ok: false } }, login = k => ({ device: 'd'.repeat(64), access_token: 'TOKEN-' + k, refresh_token: 'RENEW-' + k, expires_in: 3600, user: { id: k } });
+  const wait = answer => new Promise(ok => held.push(() => ok(answer)));
+  return (u, o) => { if (u.includes('/functions/')) { const b = JSON.parse(o.body); return b.action === 'login' ? [200, login(b.name === 'Anna' ? 'A' : 'B')] : [200, {}]; } const a = /eq\.A/.test(u);
+    if (u.includes('/token?')) return wait(held.kind === 'gone' ? [400, { error_code: 'refresh_token_not_found' }] : [200, login('A')]); if (o.method === 'GET') return a && held.on ? wait(held.kind === 'pull' ? [200, [row.A]] : held.kind === 'empty' ? [200, []] : [401, { code: 'PT401' }]) : [200, [row[a ? 'A' : 'B']]]; return [204]; }; };
+for (const kind of ['pull', 'empty', 'refused', 'renewed', 'gone']) test(`a late answer for the last player never reaches the next one (${kind})`, async () => {
+  const held = Object.assign([], { kind, on: false }), g = phone({ reply: two(held) }), nap = () => new Promise(r => setTimeout(r, 40)); await g.Players.login('Anna', PASS); let told = 0; g.Players.on(() => { told++; }, () => {});
+  held.on = true; if (kind === 'renewed' || kind === 'gone') g.expire(); g.Players.connect(); await nap(); assert.ok(held.length, 'nothing was waiting'); if (kind === 'renewed' || kind === 'gone') g.expire(false);
+  g.Online.logout(); await g.Players.login('Ben', PASS); held.forEach(f => f()); await nap(); const p = g.Players.cur(); assert.ok(p, 'Ben was thrown out'); assert.deepEqual([g.Online.id(), p.id, p.name, p.save.unlocked, p.save.hints], ['B', 'B', 'Ben', 2, 3]); assert.equal(JSON.parse(g.box.get('fruitpath.session')).id, 'B'); assert.equal(told, 0);
+  for (const s of g.sent) if (s.method === 'PATCH') assert.doesNotMatch(s.url, /eq\.B/);
+});
+test('an answer that is older than the last move does not take the move back', async () => {
+  const held = Object.assign([], { kind: 'pull', on: false }), g = phone({ reply: two(held) }); await g.Players.login('Anna', PASS); held.on = true; g.Players.connect(); g.Players.keep({ stars: { 1: 3, 40: 3 }, unlocked: 41, hints: 9 }); await new Promise(r => setTimeout(r, 80));
+  held.forEach(f => f()); await new Promise(r => setTimeout(r, 40)); assert.equal(g.Players.cur().save.unlocked, 41); assert.equal(g.Players.cur().save.stars[40], 3);
+});
+test('long windows scroll on a small phone', () => { const css = read('css/game.css'); for (const w of ['worlds', 'settings', 'players', 'howto', 'pack', 'odds']) assert.match(css, new RegExp(`#${w} \\.panel[^{}]*\\{[^}]*overflow-y:auto`), w); });
 (async () => { let bad = 0; for (const [n, run] of tests) try { await run(); console.log('ok   ' + n); } catch (e) { bad++; console.error('FAIL ' + n + '\n     ' + String(e.message).split('\n').slice(0, 6).join('\n     ')); } console.log(`${tests.length} safety checks, ${bad} failed`); process.exit(bad ? 1 : 0); })();

@@ -1,5 +1,5 @@
 /* Makes new levels, with Linked Fruits, and prints them as lines for js/levels.js:
-     node tools/new_levels.js 151 175
+     node tools/new_levels.js 101 125      (levels with portals come from tools/portal_levels.js)
    Every level gets Engine.linkCount(level) pairs. No pair is decoration: without any one of them the board would have more than one
    solution, and with all of them it has exactly one. tools/check_levels.js (run by tools/stamp.py) checks the result before publishing. */
 const E = require('../js/engine.js'), N = 26;
@@ -52,4 +52,5 @@ function level(l) {
   if (!best) throw new Error('no board found for level ' + l); return { cells: best.cells, solution: best.solution, fixed: best.fixed, links: best.links };
 }
 module.exports = { dress, level, effort };
-if (require.main === module) { const [a, b = a] = process.argv.slice(2).map(Number); if (!(a >= E.LINKS_FROM)) throw new Error('give the first and last level, from ' + E.LINKS_FROM); for (let l = a; l <= b; l++) console.log('  ' + JSON.stringify(level(l)) + ','); }
+if (require.main === module) { const [a, b = a] = process.argv.slice(2).map(Number); if (!(a >= E.LINKS_FROM)) throw new Error('give the first and last level, from ' + E.LINKS_FROM); for (let l = a; l <= b; l++) if (E.portalCount(l)) throw new Error(`level ${l} has portals: use tools/portal_levels.js`);
+  for (let l = a; l <= b; l++) console.log('  ' + JSON.stringify(level(l)) + ','); }
