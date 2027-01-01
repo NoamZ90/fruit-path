@@ -381,3 +381,5 @@ button.ribbon{height:50px;font-size:18px;align-content:center;gap:2px}button.rib
 .btn.google{white-space:nowrap;font-size:clamp(15px,4.9vw,19px);--a:#fff;--b:#f4f1f8;--c:#c9bfd9;--i:#3a3146;margin-top:12px}
 #googleMe,#setGoogle,#changeMail,#setMail{display:block;margin-inline:auto}#googleMe[hidden],#setGoogle[hidden],#changeMail[hidden],#setMail[hidden]{display:none}
 #googleIn img{width:22px;height:22px;flex:none}
+/* long windows scroll on small phones instead of being cut off */
+#worlds .panel,#settings .panel{max-height:100%;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:none}#worlds .panel::-webkit-scrollbar,#settings .panel::-webkit-scrollbar{display:none}#worlds .x,#settings .x{right:8px;top:8px}

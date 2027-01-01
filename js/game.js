@@ -83,6 +83,16 @@ function openOverlay(id) {
   gsap.fromTo(o, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.2, clearProps: 'opacity,visibility' });
   const p = o.querySelector('.panel'); if (p) gsap.fromTo(p, { scale: 0.6, y: 50 }, { scale: 1, y: 0, duration: 0.5, ease: 'back.out(1.7)', clearProps: 'transform' });
 }
+/* Keyboard: while a window is open, Tab goes round inside it, and no key reaches what lies behind. After it closes, Tab goes on from where the player was. */
+let camefrom = null;
+addEventListener('keydown', e => {
+  if (!['Tab', 'Enter', ' '].includes(e.key)) return; const shown = el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden', now = document.activeElement;
+  const top = [...document.querySelectorAll('[role=dialog]')].filter(d => !d.hidden && shown(d)).sort((a, b) => (+getComputedStyle(a).zIndex || 0) - (+getComputedStyle(b).zIndex || 0)).pop();
+  if (!top) { if (e.key === 'Tab' && camefrom && (!now || now === document.body)) { const c = camefrom; camefrom = null; if (c.isConnected && shown(c)) { e.preventDefault(); c.focus(); } } return; }
+  const all = [...top.querySelectorAll('button,a[href],input,[tabindex="0"]')].filter(x => !x.disabled && shown(x) && !(x.type === 'radio' && !x.checked)), inside = top.contains(now), at = all.indexOf(now); if (!all.length) { e.preventDefault(); e.stopPropagation(); return; }
+  if (!inside) { if (now && now !== document.body && !now.closest('[role=dialog]')) camefrom = now; e.preventDefault(); e.stopPropagation(); return all[e.shiftKey ? all.length - 1 : 0].focus(); }
+  if (e.key === 'Tab' && (e.shiftKey ? at === 0 : at === all.length - 1)) { e.preventDefault(); all[e.shiftKey ? all.length - 1 : 0].focus(); }
+}, true);
 const closeOverlay = id => gsap.to($(id), { autoAlpha: 0, duration: 0.18, clearProps: 'opacity,visibility', onComplete() { $(id).hidden = true; } });
 
 /* endless motion of the start screen, up by `y` and round by `turn` and back; it rests while another screen is shown. The browser carries it out by itself, without script. */
@@ -150,7 +160,7 @@ function fetchAhead() {
   /* the small sceneries of the rush between worlds, kept ready from the first map on */
   if (!rush) { rush = []; setTimeout(() => { const near = w => Math.abs(w - world); rush = WORLDS.map((_, w) => w).filter(worldBuilt).sort((a, b) => near(a) - near(b)).map(w => { const i = new Image(); i.src = rushArt(w); i.decode().catch(() => {}); return i; }); }, 400); }
   clearTimeout(ahead); const nx = world + 1; if (!worldBuilt(nx) || !('serviceWorker' in navigator && navigator.serviceWorker.controller)) return;
-  ahead = setTimeout(() => { if (screen === 'map') [...WORLDS[nx].art, ...liveFiles(nx), WORLDS[nx].scene].forEach(u => fetch(u, { priority: 'low' }).catch(() => {})); }, 5000);
+  ahead = setTimeout(() => { if (screen === 'map') [...WORLDS[nx].art, skyOf(WORLDS[nx]), ...liveFiles(nx), WORLDS[nx].scene].forEach(u => fetch(u, { priority: 'low' }).catch(() => {})); }, 5000);
 }
 /* The map behind the Play button: its pictures are decoded while the start screen is shown, and kept, so that the map opens at once. */
 let warm = [];
@@ -161,6 +171,9 @@ async function warmUp() {
   roadOf(w); for (const W of WORLDS) { const i = new Image(); i.src = W.thumb; warm.push(i); await i.decode().catch(() => {}); }      // and the little pictures of the list of worlds
   layOut();
 }
+/* On the very first visit the map was fetched before there was anybody to keep it for playing offline. Once there is, it is asked for again, mostly from the browser's own store. */
+const skyOf = W => W.art[0].replace('-0.', '-sky.');
+function stock() { const w = world; setTimeout(async () => { for (const u of [...WORLDS[w].art, skyOf(WORLDS[w]), ...liveFiles(w), WORLDS[w].scene, ...WORLDS.map(W => W.thumb)]) await fetch(u, { priority: 'low' }).catch(() => {}); }, 3000); }
 /* The parts of a map that move: sails, a balloon, a water wheel, lanterns… The phone's graphics chip moves them on its own (only transform and
    opacity change), and whatever is out of sight stands still (watchMoving). */
 const liveArt = (w, name) => `img/map${w + 1}-${name}.webp`, liveFiles = w => [...WORLDS[w].live.map(p => liveArt(w, p[0])), ...WORLDS[w].falls.map((_, n) => liveArt(w, 'fall' + n))];
@@ -206,7 +219,7 @@ function buildMap(waiting) {
   /* The way to the next world stands at the very top, where the title and the coins would cover it: a strip of sky above the map lets it be pulled
      down below them. The way back stands at the bottom, beside the shop button and never under it. */
   const [up, down] = el.querySelectorAll('.gate'), sky = Math.max(0, Math.ceil($('map').querySelector('header').offsetHeight + 12 - W.exit[1] * k)), S = $('mapSky'), shop = $('shopBtn');
-  S.style.cssText = `height:${sky + 1}px;--zoom:${W.zoom};background-image:url(${W.art[0].replace('-0.', '-sky.')})`;
+  S.style.cssText = `height:${sky + 1}px;--zoom:${W.zoom};background-image:url(${skyOf(W)})`;
   const view = app.clientWidth, side = (vw - view) / 2, mid = W.entry[0] * k - side, half = down.offsetWidth / 2;
   const row = W.h * k - (sc.clientHeight - shop.offsetTop), top = Math.min(W.entry[1] * k, row + 2), clear = shop.offsetLeft + shop.offsetWidth + 8 + half;      // where the shop button is when the map is all the way down
   down.style.top = top + 'px';
@@ -327,7 +340,7 @@ const signOf = d => JSON.stringify([d.cells, d.fixed, d.solution, ...(d.portals 
 function dropBoards(id) { const b = boards(); if (b[id]) { delete b[id]; keepBoards(b); } }
 function keepBoard() {
   if (!lv || !pos) return; const all = boards(), mine = (all[whose()] || []).filter(x => x.l !== L), on = pos.filter((c, f) => c >= 0 && !lv.fixed.includes(f)).length;
-  if (on && pos.includes(-1)) mine.push({ l: L, sign: signOf(lv), pos, wrong: count.wrong, hints: count.hints, backing, seconds, hinted, locks: [...locks], history: history.slice(-15) });
+  if ((on || hinted) && pos.includes(-1)) mine.push({ l: L, sign: signOf(lv), pos, wrong: count.wrong, hints: count.hints, backing, seconds, hinted, locks: [...locks], history: history.slice(-15) });
   all[whose()] = mine.slice(-60); if (!mine.length) delete all[whose()]; keepBoards(all);
 }
 /* A level that was made easier has clues that it did not have when this board was begun. They take their places; whatever stood there, or no longer fits beside them, goes back
@@ -374,7 +387,7 @@ function resetBoard(kept) {
   for (let f = 0; f < n; f++) if (pos[f] >= 0) addPiece(f);
   $('tray').className = n > 21 ? 'seven eight' : n > 12 ? 'seven' : n > 10 ? 'six' : '';
   $('tray').innerHTML = pos.map((c, f) => `<div class="slot${mate[f] >= 0 ? ' linked' : ''}" ${mate[f] >= 0 ? `style="${kinOf(f)}"` : ''} role="button" tabindex="0" data-fruit="${f}" aria-label="${nameOf(f)}${mate[f] >= 0 ? ', linked to ' + nameOf(mate[f]) : ''}"><span class="pic"><img class="sil" src="${src(f)}" alt=""><img class="full" src="${src(f)}" alt="">${badge(f)}</span>${tag(f)}<span class="nm">${nameOf(f)}</span></div>`).join('');
-  slots = [...$('tray').children]; refresh();
+  slots = [...$('tray').children]; refresh(); showHint();
 }
 const centre = c => { const [q, r] = lv.cells[c]; return [q + r / 2, r * 0.866]; };
 /* lays the board out once for a level, and again only if the room for it has changed */
@@ -713,7 +726,7 @@ function fly(f, a, b, reveal) {
 function wrongTurn(gone) { if (!backing && gone.some(f => pos[f] !== lv.solution[f])) { count.wrong++; backing = true; } }
 /* takes fruit f off the board, together with every fruit that depended on it */
 function takeBack(f, from) {
-  if (locks.has(f)) return toggleLock(f); const r = E.removeFruit(pos, held(f), f); if (!r.removed.length) return;
+  if (lv.fixed.includes(f)) return coach(`${nameOf(f)} is a clue and stays where it is.`, 3); if (locks.has(f)) return toggleLock(f); const r = E.removeFruit(pos, held(f), f); if (!r.removed.length) return;
   snapshot(); wrongTurn(r.removed); combo = streak = 0; owed = null; hinted = null; r.removed.forEach((x, i) => sendHome(x, i ? null : from)); pos = r.pos; refresh(); Sound.undo();
   if (r.removed.length > 1) coach(`${r.removed.slice(1).map(nameOf).join(', ')} lost the link to the path and went back too.`, 4); else coach('');
   learn(r.removed.length > 1 ? 3600 : 600);
@@ -790,6 +803,11 @@ function dropKey(e, cancelled) {
 }
 $('lock').addEventListener('pointerup', e => dropKey(e)); $('lock').addEventListener('pointercancel', e => dropKey(e, true));
 $('lock').addEventListener('keydown', e => { if (e.key !== 'Enter' && e.key !== ' ') return; e.preventDefault(); if (busy) return; Sound.click(); arm(!armed); coach(armed ? 'Now choose a fruit on the board.' : '', 4); });
+/* the hint that was paid for, drawn on the board: also when a level that was left is opened again */
+function showHint() {
+  if (!hinted) return; if (hinted.wrong !== undefined) { const p = pieces[hinted.wrong]; if (p) p.classList.add('wrong'); return; }
+  const t = tiles[hinted.c]; if (!t || !slots[hinted.f]) return; t.classList.add('hinted'); t.insertAdjacentHTML('beforeend', `<img class="ghost" src="${src(hinted.f)}" alt="">`); slots[hinted.f].classList.add('hinted');
+}
 function showHints() { $('hintLeft').textContent = save.hints; $('hint').classList.toggle('empty', !save.hints); $('hint').setAttribute('aria-label', `Hint, ${save.hints} left`); }
 /* Hint: uses one of the player's saved hints. Tapping again while the same hint is still on the board is free.
    It points at a fruit that blocks the path, or else shows one correct next tile. */
@@ -803,9 +821,9 @@ $('hint').onclick = () => {
     else { const m = E.legalMoves(adj, pos, mate, touch).filter(([f, c]) => S[f] === c); m.sort((a, b) => E.legalMoves(adj, pos, mate, touch).filter(x => x[0] === a[0]).length - E.legalMoves(adj, pos, mate, touch).filter(x => x[0] === b[0]).length); hinted = { f: m[0][0], c: m[0][1] }; }
     count.hints++; save.hints--; store(); gsap.fromTo('#hintLeft', { scale: 1.7 }, { scale: 1, duration: 0.6, ease: 'elastic.out(1.2,.4)', clearProps: 'transform' });
   }
-  Sound.hint(); refresh();
-  if (hinted.wrong !== undefined) { pieces[hinted.wrong].classList.add('wrong'); coach(`${nameOf(hinted.wrong)} blocks the path here. ${locks.has(hinted.wrong) ? 'Drag it once to open its lock, then drag' : 'Drag'} it back to the tray.`); }
-  else { const t = tiles[hinted.c]; t.classList.add('hinted'); t.insertAdjacentHTML('beforeend', `<img class="ghost" src="${src(hinted.f)}" alt="">`); slots[hinted.f].classList.add('hinted'); const p = local(t); FX.sparkle(p.x, p.y, 12); coach(`${nameOf(hinted.f)} fits on the glowing tile.`); }
+  Sound.hint(); refresh(); showHint();
+  if (hinted.wrong !== undefined) { coach(`${nameOf(hinted.wrong)} blocks the path here. ${locks.has(hinted.wrong) ? 'Drag it once to open its lock, then drag' : 'Drag'} it back to the tray.`); }
+  else { const p = local(tiles[hinted.c]); FX.sparkle(p.x, p.y, 12); coach(`${nameOf(hinted.f)} fits on the glowing tile.`); }
 };
 setInterval(() => { if (screen === 'game' && !busy && $('settings').hidden && !document.hidden) seconds++; }, 1000);
 
@@ -865,7 +883,7 @@ $('game').addEventListener('keydown', e => {      // keyboard: Enter picks and p
   if (t && (e.key === 'Backspace' || e.key === 'Delete')) { const f = pos.indexOf(+t.dataset.cell); if (f >= 0) takeBack(f); }
 });
 /* Not on the whole document: a scroll of the map would have to wait for this script at every step. The map and the shop keep to their css (touch-action). */
-document.querySelectorAll('#menu,#game,.overlay').forEach(s => s.addEventListener('touchmove', e => { if (!e.target.closest('#pack .panel,#players .panel,#howto .panel,input')) e.preventDefault(); }, { passive: false }));
+document.querySelectorAll('#menu,#game,.overlay').forEach(s => s.addEventListener('touchmove', e => { if (!e.target.closest('#pack .panel,#players .panel,#howto .panel,#worlds .panel,#settings .panel,#odds .panel,input')) e.preventDefault(); }, { passive: false }));
 /* The page never grows. Safari does not always keep to the rules in the page's head and in the css: the second of two quick taps, and two fingers, are kept from it here.
    A tap that is kept from Safari would press nothing, so what lies under it is pressed from here. */
 {
@@ -1036,12 +1054,13 @@ function tapChest() {
   sureChest = false; Sound.click(); openChest(!free);
 }
 async function openChest(buy) {
-  opening = true; const o = $('chest'), box = $('chestBox'), shut = box.querySelector('.shut'), wide = box.querySelector('.wide'), won = $('chestWon'), ok = $('chestOk'), title = $('chestTitle'), rays = o.querySelector('.rays');
+  const me = Players.cur(); opening = true; const o = $('chest'), box = $('chestBox'), shut = box.querySelector('.shut'), wide = box.querySelector('.wide'), won = $('chestWon'), ok = $('chestOk'), title = $('chestTitle'), rays = o.querySelector('.rays');
   store(); gsap.set([shut, wide, won, ok, title, rays, box], { clearProps: 'all' }); gsap.set([wide, won, ok, rays], { autoAlpha: 0 }); title.textContent = ''; won.innerHTML = ''; o.hidden = false; const asked = Players.chest(buy).then(r => ({ r }), e => ({ e }));
   gsap.fromTo(o, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.25, clearProps: 'opacity,visibility' });
   if (!calm) gsap.fromTo(shut, { y: -320, scaleY: 1.1 }, { y: 0, scaleY: 1, duration: 0.6, ease: 'bounce.out' }); setTimeout(() => { Sound.pop(2); buzz(20); }, calm ? 0 : 230);
   await wait(calm ? 0.3 : 0.7); const shake = calm ? null : gsap.timeline({ repeat: -1, repeatDelay: 0.18, onRepeat: () => buzz(12) }).to(shut, { rotation: -4, x: -5, duration: 0.07 }).to(shut, { rotation: 4, x: 5, scaleY: 1.03, duration: 0.09, repeat: 3, yoyo: true }).to(shut, { rotation: 0, x: 0, scaleY: 1, duration: 0.08 });
   const [{ r, e }] = await Promise.all([asked, wait(calm ? 0.2 : 1.25)]); if (shake) shake.kill();
+  if (Players.cur() !== me) { opening = false; return closeOverlay('chest'); }         // the login ended meanwhile: the prize is with the player, not with whoever is here now
   if (!r) {                                                                  // nothing was opened and nothing was paid
     opening = false; closeOverlay('chest'); if (!e || e.code === 'logged_out') return; const no = e.why; drawCoins(); redrawChest(); Sound.error(); const t = $('shopList').querySelector('.chestCard p');
     if (t) { t.className = 'oops'; t.textContent = no === 'no_free' ? 'Today\'s free chest was opened already.' : no === 'enough_today' ? 'You opened all the chests of today.' : no === 'no_coins' ? 'Not enough coins yet.' : e.code === 'offline' ? 'No connection. Check your internet and try again.' : 'Something went wrong. Try again in a minute.'; } return;
@@ -1056,7 +1075,7 @@ async function openChest(buy) {
   gsap.fromTo(ok, { scale: calm ? 1 : 0 }, { scale: 1, autoAlpha: 1, duration: 0.5, delay: calm ? 0 : 0.7, ease: 'back.out(2)' }); ok.focus({ preventScroll: true });
   ok.onclick = () => {
     ok.onclick = null; Sound.click(); opening = false; const from = local(won), n = r.coins ? Math.min(14, 5 + Math.round(r.coins / 150)) : 1; closeOverlay('chest'); drawShop(); const to = local(r.coins ? $('shop').querySelector('.coinPill svg') : $('shopList').querySelector('.bulb'));
-    if (r.coins) drawCoins(); if (calm) return;
+    if (r.coins) drawCoins(); else gift(); if (calm) return;
     for (let i = 0; i < n; i++) { const c = document.createElement('div'); c.className = 'flyCoin'; c.innerHTML = icon(r.coins ? 'coin' : 'bulb'); $('fxFruit').append(c); gsap.fromTo(c, { x: from.x - 14 + (i % 4 - 1.5) * 16, y: from.y - 14 + (i % 3 - 1) * 12, scale: r.coins ? 1.1 : 1.8 }, { x: to.x - 14, y: to.y - 14, scale: 0.8, rotation: r.coins ? 200 : 0, duration: 0.6, delay: i * 0.045, ease: 'power2.in', onComplete: () => { if (!i) FX.sparkle(to.x, to.y, 16, '#ffe169', 80); c.remove(); } }); }
     if (r.coins) setTimeout(() => Sound.buy(), 420); else setTimeout(() => { Sound.pop(4); const h = $('hintsHeld'); if (h) gsap.fromTo(h.parentNode, { scale: 1.3 }, { scale: 1, duration: 0.7, ease: 'elastic.out(1.2,.4)', clearProps: 'transform' }); }, 620);
   };
@@ -1329,7 +1348,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   const sw = navigator.serviceWorker; let had = !!sw.controller, fresh = false;
   const seen = e => !!e && !e.hidden && e.getClientRects().length > 0;
   const swap = back => { if (fresh && !document.hidden && !seen($('game')) && !seen($('done')) && ![...document.querySelectorAll('[role=dialog]')].some(seen) && (back || seen($('play')))) { fresh = false; try { sessionStorage.setItem('fruitpath.again', '1'); } catch (e) { /* storage blocked */ } location.reload(); } };
-  sw.addEventListener('controllerchange', () => { if (had) fresh = true; had = true; swap(); });
+  sw.addEventListener('controllerchange', () => { if (had) fresh = true; else stock(); had = true; swap(); });
   /* It downloads the whole game for playing offline. That waits until the start screen is complete, so that the two do not share a slow connection. */
   const later = f => { const go = () => setTimeout(f, 6000); document.readyState === 'complete' ? go() : addEventListener('load', go, { once: true }); };
   later(() => sw.register('sw.js', { updateViaCache: 'none' }).then(r => r && document.addEventListener('visibilitychange', () => { if (document.hidden) return; r.update().catch(() => {}); swap(true); })).catch(() => {}));

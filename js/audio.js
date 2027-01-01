@@ -1,6 +1,6 @@
 /* All sound effects are synthesised here, so they start instantly and can change pitch. Each world has its own looping track. */
 const Sound = (() => {
-  let ctx, sfx, music, duck, voice, lines = null, speaking = null, playing = null, wanted = 'garden';
+  let ctx, sfx, music, duck, voice, lines = null, speaking = null, playing = null, sounding = null, wanted = 'garden';
   const vol = { music: 0.5, sfx: 0.8, voice: 0.9, talk: true, mute: false };
   const LENGTH = { garden: 48 * 4 * 60 / 114, lagoon: 40 * 4 * 60 / 106, frost: 40 * 4 * 60 / 98, harvest: 48 * 4 * 60 / 116, moonlit: 32 * 4 * 60 / 84, cloud: 40 * 4 * 60 / 108, coral: 40 * 4 * 60 / 92 }, PAD = 0.25; // each file has a quarter second of overlap at both ends
   const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24]; // major pentatonic, for rising combos
@@ -26,7 +26,7 @@ const Sound = (() => {
     return !!was && now - was.at > 700 && ctx.currentTime === was.t;
   }
   function reset() {
-    const old = ctx; ctx = null; playing = null; speaking = null; lastAt = -99; mark = null; clearTimeout(queued); rebuilt++;
+    const old = ctx; ctx = null; playing = sounding = null; speaking = null; lastAt = -99; mark = null; clearTimeout(queued); rebuilt++;
     try { old.close().catch(() => {}); } catch (e) { /* already gone */ }
   }
 
@@ -52,15 +52,15 @@ const Sound = (() => {
   }
   function loadTrack() {
     if (!ctx || (playing && playing.name === wanted)) return;
-    const name = wanted, old = playing, me = playing = { name };
+    const name = wanted; if (sounding && sounding.name === name) { playing = sounding; return; } const me = playing = { name };      // sounding: what is heard, while the next one is still on its way
     fetch('audio/' + name + '.mp3').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); })
       .then(decode).then(buffer => {
         if (playing !== me) return;
         const t = ctx.currentTime; me.src = ctx.createBufferSource(); me.gain = ctx.createGain(); me.src.buffer = buffer; me.src.loop = true;
         me.src.loopStart = PAD; me.src.loopEnd = PAD + LENGTH[name];
         me.gain.gain.setValueAtTime(0, t); me.gain.gain.linearRampToValueAtTime(1, t + 1.2);
-        me.src.connect(me.gain).connect(music); me.src.start(0, PAD); fade(old);
-      }).catch(() => { if (playing === me) playing = null; fade(old); });
+        me.src.connect(me.gain).connect(music); me.src.start(0, PAD); fade(sounding); sounding = me;
+      }).catch(() => { if (playing !== me) return; playing = null; fade(sounding); sounding = null; });
   }
   function fade(o) { if (!o || !o.src) return; const t = ctx.currentTime; o.gain.gain.cancelScheduledValues(t); o.gain.gain.setValueAtTime(o.gain.gain.value, t); o.gain.gain.linearRampToValueAtTime(0, t + 1.2); o.src.stop(t + 1.3); o.src = null; }
   const track = name => { wanted = name; if (ctx) loadTrack(); };

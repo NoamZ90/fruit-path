@@ -25,7 +25,7 @@ if 'hammock' not in sys.argv[1:]:
             fade = np.clip(np.arange(b * 2) / (b * .16 * 2), 0, 1)[:, None]; A = (np.asarray(m) * fade).astype(np.uint8)      # the lines begin softly at the crest
             Image.merge('RGBA', [Image.new('L', m.size, 255)] * 3 + [Image.fromarray(A)]).save(root / f'img/map{w}-fall{n}.webp', quality=60, alpha_quality=70, method=6); print(w, n, [x, y, a, b])
 if 'hammock' in sys.argv[1:]:
-    X, Y, z, k = 640, 340, 5, 1280 / 960; f = root / 'img/map5-0.webp'; art = Image.open(f).convert('RGB')
+    X, Y, z, k = 640, 340, 5, 1280 / 960; f = root / 'img/map5-0.webp'; assert len(sys.argv) > 2, 'map_parts.py hammock PICTURE: the painted map with the hammock still in it (git history has it); the one in img/ was already cut'; art = Image.open(sys.argv[2]).convert('RGB')
     P = [(118,398),(128,430),(148,520),(163,595),(166,640),(182,692),(212,752),(248,808),(298,864),(368,920),(448,970),(530,1004),(620,1018),(720,1022),(820,1013),(900,989),(980,949),(1062,894),(1134,832),(1184,772),(1219,716),(1236,682),(1250,650),(1275,608),(1296,560),(1314,508),(1322,480),(1298,462),(1270,492),(1236,526),(1178,566),(1128,588),(1050,614),(950,628),(850,632),(750,628),(650,616),(540,591),(430,551),(326,511),(292,492),(240,450),(192,410),(152,388)]
     H = [(172,444),(286,566),(256,588),(224,594),(207,560),(186,500)]
     m = Image.new('L', art.size); box = (int(X * k), int(Y * k)); o = outline(320, 210, [[(a / z, b / z) for a, b in P]], k, [[(a / z, b / z) for a, b in H]]); m.paste(o, box)
@@ -35,4 +35,4 @@ if 'hammock' in sys.argv[1:]:
     a = np.asarray(art)[:, :, ::-1].copy(); yy, xx = np.mgrid[0:a.shape[0], 0:a.shape[1]] / k; deep = (hole > 0) & (yy > 462) & (yy < 543.5) & (xx > 668) & (xx < 890)      # the dark bushes go on behind it, down to the line of the ground
     t = np.clip((yy - 462) / 80, 0, 1)[..., None]; a[deep] = (np.array([122, 66, 14]) * (1 - t) + np.array([98, 46, 9]) * t)[deep]; a[deep & (yy > 541.5)] = (66, 26, 8); hole[deep] = 0
     a[y0:y1, x0:x1] = cv2.inpaint(a[y0:y1, x0:x1].copy(), hole[y0:y1, x0:x1], 5, cv2.INPAINT_TELEA)
-    Image.fromarray(a[:, :, ::-1]).save(sys.argv[2] if len(sys.argv) > 2 else f, quality=88, method=6)
+    Image.fromarray(a[:, :, ::-1]).save(f, quality=88, method=6)

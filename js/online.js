@@ -21,17 +21,23 @@ const Online = (() => {
   const MARKS = 'fruitpath.devices', markOf = n => n.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
   const marks = () => { try { return JSON.parse(localStorage.getItem(MARKS)) || {}; } catch (e) { return {}; } };
   const mark = (name, d) => { if (d) try { localStorage.setItem(MARKS, JSON.stringify(Object.fromEntries([...Object.entries(marks()).filter(([k]) => k !== markOf(name)), [markOf(name), d]].slice(-12)))); } catch (e) { /* storage blocked */ } };
-  let renewing = null;
+  /* Counts logins and logouts. An answer that was asked for before the last of them belongs to somebody who is not here any more, and is thrown away. */
+  let turn = 0, renewing = null; const become = s => { turn++; keep(s); }, still = t => { if (t !== turn) throw fail('switched'); };
   /* Another window of the game may have renewed the login since: always go on with the newest one, or the server would end both. */
   const newest = () => { const k = kept(), better = !!(k && ses && k.id === ses.id && k.until > ses.until); if (better) ses = k; return better; };
   function token(force) {
     if (newest()) force = false;
     if (!ses) return Promise.reject(fail('logged_out'));
     if (!force && Date.now() < ses.until) return Promise.resolve(ses.token);
-    return renewing = renewing || call('/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: ses.refresh } }).then(j => { keep(session(j)); return ses.token; })
-      .catch(e => { if (e.status >= 400 && e.status < 500 && newest()) return ses.token; if ([400, 401, 403].includes(e.status) && /refresh_token|session|user_|bad_jwt|validation/.test(e.code)) { keep(null); throw fail('logged_out'); } throw e; }).finally(() => { renewing = null; });
+    const t = turn; if (renewing && renewing.t === t) return renewing.job;
+    const job = call('/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: ses.refresh } }).then(j => { still(t); keep(session(j)); return ses.token; })
+      .catch(e => { still(t); if (e.status >= 400 && e.status < 500 && newest()) return ses.token; if ([400, 401, 403].includes(e.status) && /refresh_token|session|user_|bad_jwt|validation/.test(e.code)) { keep(null); throw fail('logged_out'); } throw e; }).finally(() => { if (renewing && renewing.t === t) renewing = null; });
+    renewing = { t, job }; return job;
   }
-  async function mine(path, o = {}) { try { return await call(path, { ...o, token: await token() }); } catch (e) { if (e.status !== 401) throw e; return call(path, { ...o, token: await token(true) }); } }
+  async function mine(path, o = {}) {
+    const t = turn, go = async force => { const k = await token(force); still(t); try { return await call(path, { ...o, token: k }); } finally { still(t); } };
+    try { return await go(); } catch (e) { if (e.status !== 401) throw e; return go(true); }
+  }
   const row = () => '/rest/v1/players?user_id=eq.' + ses.id, act = (body, token) => call('/functions/v1/account', { body, token });
   /* To Google's page and back. The phone keeps a secret number and sends only its mark along; what comes back in the address counts only together with that number,
      and only if this phone really went. The address is wiped at once, so that nothing of it stays in the history. */
@@ -52,24 +58,24 @@ const Online = (() => {
   }
   return {
     google, back, travel,
-    async enter({ pass, nonce }) { const j = await act({ action: 'login_with', provider: 'google', pass, nonce }); keep(session(j)); const r = await this.pull(); mark(r.name, j.device); return r; },
+    async enter({ pass, nonce }) { const j = await act({ action: 'login_with', provider: 'google', pass, nonce }); become(session(j)); const r = await this.pull(); mark(r.name, j.device); return r; },
     async link({ pass, nonce, ticket }) { await act({ action: 'link', provider: 'google', pass, nonce, ticket }, await token()); },
     async unlink(password) { await act({ action: 'unlink', provider: 'google', password }, await token()); },
     linked: async () => { const r = await act({ action: 'linked' }, await token()); return { google: r.linked.includes('google'), password: r.password !== false }; },
     /* a new player without a password. Logged in at once; should that fail, the code is still there to be shown */
-    async join({ who, ticket }, name, fruit, save) { const j = await act({ action: 'signup', provider: 'google', who, ticket, name, fruit, save }); if (!j.access_token) return { code: j.code }; keep(session(j)); mark(name, j.device); return { code: j.code, row: await this.pull().catch(() => null) }; },
-    async firstPassword(password, t) { const j = await act({ action: 'first_password', password, ...proof(t) }, await token()); keep(session(j)); return j.code; },
+    async join({ who, ticket }, name, fruit, save) { const j = await act({ action: 'signup', provider: 'google', who, ticket, name, fruit, save }); if (!j.access_token) return { code: j.code }; become(session(j)); mark(name, j.device); return { code: j.code, row: await this.pull().catch(() => null) }; },
+    async firstPassword(password, t) { const j = await act({ action: 'first_password', password, ...proof(t) }, await token()); become(session(j)); return j.code; },
     on, id: () => ses && ses.id,
-    async login(name, password) { const j = await act({ action: 'login', name, password, device: marks()[markOf(name)] }); keep(session(j)); mark(name, j.device); return this.pull(); },          // the server counts the tries
+    async login(name, password) { const j = await act({ action: 'login', name, password, device: marks()[markOf(name)] }); become(session(j)); mark(name, j.device); return this.pull(); },          // the server counts the tries
     async signup(name, password, fruit, save, email) { return (await act({ action: 'signup', name, password, fruit, save, email })).code; },
     async email(email, how) { await act({ action: 'email', email, ...proof(how) }, await token()); },
     async recover(name, code, password) { return (await act({ action: 'recover', name, code, password })).code; },
-    async pull() { const r = await mine(row() + '&select=name,fruit,save,mail_ok', { method: 'GET' }); if (!r || !r.length) throw fail('logged_out');
+    async pull() { const id = ses && ses.id, r = await mine(row() + '&select=name,fruit,save,mail_ok', { method: 'GET' }); if (!r || !r.length) throw fail('logged_out');
       const name = r[0].name; if (!marks()[markOf(name)]) token().then(t => act({ action: 'device' }, t)).then(j => mark(name, j.device)).catch(() => {});      // logged in before there were marks
-      return { id: ses.id, ...r[0] }; },
+      return { id, ...r[0] }; },
     push: (save, keepalive) => mine(row(), { method: 'PATCH', body: { save }, keepalive }),
     chest: buy => mine('/rest/v1/rpc/open_chest', { body: { buy } }),            // the server draws the prize, counts and writes it down
-    async remove(how) { await act({ action: 'delete', ...proof(how) }, await token()); keep(null); },
-    logout() { const t = ses && ses.token; keep(null); if (t) call('/auth/v1/logout?scope=local', { token: t }).catch(() => {}); },
+    async remove(how) { await act({ action: 'delete', ...proof(how) }, await token()); become(null); },
+    logout() { const t = ses && ses.token; become(null); if (t) call('/auth/v1/logout?scope=local', { token: t }).catch(() => {}); },
   };
 })();
