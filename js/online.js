@@ -14,7 +14,7 @@ const Online = (() => {
     let r, j = null; const stop = new AbortController(), t = setTimeout(() => stop.abort(), 15000);
     try { r = await fetch(URL + path, { method, keepalive, signal: stop.signal, headers: { apikey: PUBLIC_KEY, 'Content-Type': 'application/json', Prefer: 'return=minimal', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: body && JSON.stringify(body) }); const s = await r.text(); j = s ? JSON.parse(s) : null; }
     catch (e) { throw fail('offline'); } finally { clearTimeout(t); }
-    if (!r.ok) throw Object.assign(fail((j && (j.error_code || j.code || j.error)) + '', r.status), { why: j && j.message }); return j;
+    if (!r.ok) throw Object.assign(fail((j && (j.error_code || j.code || j.error)) + '', r.status), { why: j && j.message, body: j }); return j;
   }
   const session = j => ({ token: j.access_token, refresh: j.refresh_token, until: Date.now() + j.expires_in * 1000 - 60000, id: j.user.id });
   /* A mark of this phone for every player who has logged in here: wrong guesses made on other phones then cannot lock the player out on this one. */
@@ -42,10 +42,12 @@ const Online = (() => {
     try { t = JSON.parse(localStorage.getItem(TRIP)); localStorage.removeItem(TRIP); } catch (e) { /* storage blocked */ }
     return t && t.state === got.get('state') && Date.now() - t.at < 900000 ? { ...t, pass: got.get('id_token') || '' } : null;
   })();
-  async function travel(what, password) {
+  /* what stands in for a password: the typed one, or what Google just gave back to a player who has none */
+  const proof = how => how && typeof how === 'object' ? { provider: 'google', pass: how.pass, nonce: how.nonce } : { password: how };
+  async function travel(what, password, more) {
     const nonce = rand(), state = rand(), seal = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(nonce)));
     const ticket = what === 'link' ? (await act({ action: 'link_start', provider: 'google', password, seal }, await token())).ticket : undefined;
-    try { localStorage.setItem(TRIP, JSON.stringify({ what, nonce, state, ticket, id: ses && ses.id, at: Date.now() })); } catch (e) { throw fail('storage'); }
+    try { localStorage.setItem(TRIP, JSON.stringify({ ...more, what, nonce, state, ticket, id: ses && ses.id, at: Date.now() })); } catch (e) { throw fail('storage'); }
     location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: GOOGLE_ID, redirect_uri: location.origin + location.pathname.replace(/index\.html$/, ''), response_type: 'id_token', scope: 'openid', prompt: 'select_account', state, nonce: seal }));
   }
   return {
@@ -53,18 +55,21 @@ const Online = (() => {
     async enter({ pass, nonce }) { const j = await act({ action: 'login_with', provider: 'google', pass, nonce }); keep(session(j)); const r = await this.pull(); mark(r.name, j.device); return r; },
     async link({ pass, nonce, ticket }) { await act({ action: 'link', provider: 'google', pass, nonce, ticket }, await token()); },
     async unlink(password) { await act({ action: 'unlink', provider: 'google', password }, await token()); },
-    linked: async () => (await act({ action: 'linked' }, await token())).linked.includes('google'),
+    linked: async () => { const r = await act({ action: 'linked' }, await token()); return { google: r.linked.includes('google'), password: r.password !== false }; },
+    /* a new player without a password. Logged in at once; should that fail, the code is still there to be shown */
+    async join({ who, ticket }, name, fruit, save) { const j = await act({ action: 'signup', provider: 'google', who, ticket, name, fruit, save }); if (!j.access_token) return { code: j.code }; keep(session(j)); mark(name, j.device); return { code: j.code, row: await this.pull().catch(() => null) }; },
+    async firstPassword(password, t) { const j = await act({ action: 'first_password', password, ...proof(t) }, await token()); keep(session(j)); return j.code; },
     on, id: () => ses && ses.id,
     async login(name, password) { const j = await act({ action: 'login', name, password, device: marks()[markOf(name)] }); keep(session(j)); mark(name, j.device); return this.pull(); },          // the server counts the tries
     async signup(name, password, fruit, save, email) { return (await act({ action: 'signup', name, password, fruit, save, email })).code; },
-    async email(email, password) { await act({ action: 'email', email, password }, await token()); },
+    async email(email, how) { await act({ action: 'email', email, ...proof(how) }, await token()); },
     async recover(name, code, password) { return (await act({ action: 'recover', name, code, password })).code; },
     async pull() { const r = await mine(row() + '&select=name,fruit,save,mail_ok', { method: 'GET' }); if (!r || !r.length) throw fail('logged_out');
       const name = r[0].name; if (!marks()[markOf(name)]) token().then(t => act({ action: 'device' }, t)).then(j => mark(name, j.device)).catch(() => {});      // logged in before there were marks
       return { id: ses.id, ...r[0] }; },
     push: (save, keepalive) => mine(row(), { method: 'PATCH', body: { save }, keepalive }),
     chest: buy => mine('/rest/v1/rpc/open_chest', { body: { buy } }),            // the server draws the prize, counts and writes it down
-    async remove(password) { await act({ action: 'delete', password }, await token()); keep(null); },
+    async remove(how) { await act({ action: 'delete', ...proof(how) }, await token()); keep(null); },
     logout() { const t = ses && ses.token; keep(null); if (t) call('/auth/v1/logout?scope=local', { token: t }).catch(() => {}); },
   };
 })();
