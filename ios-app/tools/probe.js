@@ -5,7 +5,8 @@
   say('login kept in Keychain from last time', localStorage.getItem('fruitpath.session')); say('login outside the Keychain', Object.keys(localStorage).includes('fruitpath.session'));
   localStorage.setItem('fruitpath.session', '"probe"');
   say('screen', [innerWidth, innerHeight, getComputedStyle(document.documentElement).getPropertyValue('--top'), document.getElementById('app').clientHeight, scrollY]);
-  await Online.login('zz probe', 'not a password').then(() => say('server', 'in'), e => say('server', [e.code, e.status]));
+  /* A plain question without a name or a password: 405 means that the live server is up and accepts the app's address (403: it does not). Never try to log in from here. */
+  await fetch('https://rpavqalhezlftcnnymyl.supabase.co/functions/v1/account').then(r => say('server', r.status), e => say('server', String(e)));
   say('sound', [typeof AudioContext, navigator.audioSession && navigator.audioSession.type]); nativeBuzz(12); nativeBuzz([20, 40, 30]);
   document.querySelectorAll('[role=dialog]').forEach(d => { d.hidden = true; }); document.getElementById('play').click(); await wait(2500);
   const now = document.querySelector('.node.now'); say('map', !!now); if (now) now.click(); await wait(3000);
